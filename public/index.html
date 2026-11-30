@@ -698,8 +698,8 @@ select[multiple].fc{height:120px;}
       <div class="fg"><label class="fl">Phone</label><input type="text" class="fc" id="editDbPhone"></div>
     </div>
     <div class="frow">
-      <div class="fg"><label class="fl">Kitchen</label><select class="fc" id="editDbKitchen"><option value="">Select Kitchen</option></select></div>
-      <div class="fg"><label class="fl">Territory</label><select class="fc" id="editDbTerritory"><option value="">Select Territory</option></select></div>
+      <div class="fg"><label class="fl">Territory *</label><select class="fc" id="editDbTerritory"><option value="">Select Territory</option></select></div>
+      <div class="fg"><label class="fl">Kitchen *</label><select class="fc" id="editDbKitchen"><option value="">Select Kitchen</option></select></div>
     </div>
     <div class="fg"><label class="fl">Vehicle</label>
       <select class="fc" id="editDbVehicle">
@@ -1071,7 +1071,7 @@ function openModal(id){
   // DB modal — populate kitchen + territory
   if(id==="dbModal"){
     const ksel=document.getElementById("dbKitchen");
-    if(ksel&&kitchens.length){ksel.innerHTML="<option value=''>Select Kitchen</option>";kitchens.forEach(k=>{const o=document.createElement("option");o.value=k.id;o.text=k.name;ksel.appendChild(o);});}
+    if(ksel)ksel.innerHTML="<option value=''>Select territory first</option>";
     const tsel=document.getElementById("dbTerritory");
     if(tsel&&territories.length){tsel.innerHTML="<option value=''>Select Territory</option>";territories.forEach(t=>{const o=document.createElement("option");o.value=t.id;o.text=t.name;tsel.appendChild(o);});}
   }
@@ -2069,10 +2069,15 @@ function handleDbPhoto(input) {
   reader.readAsDataURL(file);
 }
 
+function dbFillKitchens(tId,kId){
+  const t=document.getElementById(tId).value, ks=document.getElementById(kId);
+  const list=t?kitchens.filter(k=>k.territory_id==t):[];
+  ks.innerHTML=(t?'<option value="">Select Kitchen</option>':'<option value="">Select territory first</option>')+list.map(k=>`<option value="${k.id}">${k.name}</option>`).join('');
+}
 async function addDeliveryBoy() {
   const name = document.getElementById("dbName").value.trim();
   const kitchen_id = document.getElementById("dbKitchen").value;
-  if (!name || !kitchen_id) { showErr2("dbErr","Name and kitchen required"); return; }
+  if (!name || !kitchen_id || !document.getElementById("dbTerritory").value) { showErr2("dbErr","Name, territory and kitchen required"); return; }
   const create_login = document.getElementById("dbCreateLogin").checked;
   const email = document.getElementById("dbEmail").value.trim();
   const password = document.getElementById("dbPassword").value;
@@ -2132,6 +2137,7 @@ function openEditDeliveryBoy(id, name, phone, vehicle, kitchen_id, territory_id,
 }
 async function saveEditDeliveryBoy() {
   const id = document.getElementById('editDbId').value;
+  if (!document.getElementById('editDbKitchen').value) { showErr2('dbErr','Select a kitchen under the territory'); return; }
   const body = {
     name: document.getElementById('editDbName').value.trim(),
     phone: document.getElementById('editDbPhone').value.trim(),
@@ -2637,7 +2643,7 @@ function openEditCust(id) {
   dbsel.innerHTML='<option value="">Not assigned</option>';
   // Load delivery boys
   api(`${API}/admin/delivery-boys`).then(dbs=>{
-    (dbs||[]).forEach(db=>{const o=document.createElement('option');o.value=db.id;o.text=`${db.name} (${db.kitchen_name||'?'})`;if(db.id==c.delivery_boy_id)o.selected=true;dbsel.appendChild(o);});
+    (dbs||[]).filter(db=>!c.territory_id||db.territory_id==c.territory_id).forEach(db=>{const o=document.createElement('option');o.value=db.id;o.text=`${db.name} (${db.kitchen_name||'?'})`;if(db.id==c.delivery_boy_id)o.selected=true;dbsel.appendChild(o);});
   });
   openModal('editCustModal');
 }
@@ -3012,8 +3018,8 @@ function openDetailEditModal() {
       <div class="fg"><label class="fl">Phone</label><input type="text" class="fc" id="dbPhone" placeholder="Mobile number"></div>
     </div>
     <div class="frow">
-      <div class="fg"><label class="fl">Kitchen *</label><select class="fc" id="dbKitchen"><option value="">Select Kitchen</option></select></div>
-      <div class="fg"><label class="fl">Territory</label><select class="fc" id="dbTerritory" onchange="cascadeKitchen('dbTerritory','dbKitchen')"><option value="">Select Territory</option></select></div>
+      <div class="fg"><label class="fl">Territory *</label><select class="fc" id="dbTerritory" onchange="dbFillKitchens('dbTerritory','dbKitchen')"><option value="">Select Territory</option></select></div>
+      <div class="fg"><label class="fl">Kitchen *</label><select class="fc" id="dbKitchen"><option value="">Select territory first</option></select></div>
     </div>
     <div class="frow">
       <div class="fg"><label class="fl">Vehicle Type</label>
@@ -3328,4 +3334,4 @@ async function loadBrand() {
 loadBrand();
 </script>
 </body>
-</html>
+</html>

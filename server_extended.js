@@ -264,6 +264,8 @@ async function initDB() {
         `ALTER TABLE customers ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`
     );
     for (const sql of alters) { try { await db.query(sql); } catch(e) {} }
+    // Hierarchy: a delivery boy's territory always equals his kitchen's territory
+    try { await db.query(`UPDATE delivery_boys d SET territory_id=k.territory_id FROM kitchens k WHERE d.kitchen_id=k.id AND d.territory_id IS DISTINCT FROM k.territory_id`); } catch(e) {}
     // One-time cleanup: cancelled orders must not keep scheduled deliveries
     try {
         await db.query(`DELETE FROM deliveries WHERE status='pending' AND order_id IN (SELECT id FROM orders WHERE order_status='cancelled')`);
@@ -1693,6 +1695,9 @@ app.post('/api/admin/delivery-boys', verifyToken, async (req, res) => {
     try {
         const { name, phone, email, kitchen_id, territory_id, vehicle_type, photo_base64, create_login, password } = req.body;
         if (!name || !kitchen_id) return res.status(400).json({ error: 'Name and kitchen required' });
+        const kit = await db.one(`SELECT territory_id FROM kitchens WHERE id=$1`, [kitchen_id]);
+        if (!kit) return res.status(400).json({ error: 'Kitchen not found' });
+        if (territory_id && String(territory_id) !== String(kit.territory_id)) return res.status(400).json({ error: 'Kitchen does not belong to that territory' });
         let user_id = null;
         if (create_login && email && password) {
             const existing = await db.one(`SELECT id FROM users WHERE email=$1`, [email]);
@@ -1703,14 +1708,21 @@ app.post('/api/admin/delivery-boys', verifyToken, async (req, res) => {
             user_id = u.id;
         }
         const r = await db.one(`INSERT INTO delivery_boys (name,phone,email,kitchen_id,territory_id,vehicle_type,photo_base64,user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-            [name, phone||'', email||'', kitchen_id, territory_id||null, vehicle_type||'bike', photo_base64||null, user_id]);
+            [name, phone||'', email||'', kitchen_id, kit.territory_id, vehicle_type||'bike', photo_base64||null, user_id]);
         res.status(201).json({ message: 'Delivery boy created', id: r.id });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
 app.put('/api/admin/delivery-boys/:id', verifyToken, async (req, res) => {
     try {
-        const { name, phone, email, kitchen_id, territory_id, vehicle_type, photo_base64, status } = req.body;
+        const { name, phone, email, kitchen_id, vehicle_type, photo_base64, status } = req.body;
+        let territory_id = null;
+        if (kitchen_id) {
+            const kit = await db.one(`SELECT territory_id FROM kitchens WHERE id=$1`, [kitchen_id]);
+            if (!kit) return res.status(400).json({ error: 'Kitchen not found' });
+            if (req.body.territory_id && String(req.body.territory_id) !== String(kit.territory_id)) return res.status(400).json({ error: 'Kitchen does not belong to that territory' });
+            territory_id = kit.territory_id;
+        }
         await db.query(`UPDATE delivery_boys SET name=COALESCE($1,name),phone=COALESCE($2,phone),email=COALESCE($3,email),kitchen_id=COALESCE($4,kitchen_id),territory_id=COALESCE($5,territory_id),vehicle_type=COALESCE($6,vehicle_type),photo_base64=COALESCE($7,photo_base64),status=COALESCE($8,status) WHERE id=$9`,
             [name||null,phone||null,email||null,kitchen_id||null,territory_id||null,vehicle_type||null,photo_base64||null,status||null,req.params.id]);
         res.json({ message: 'Updated' });
@@ -3475,4 +3487,4 @@ app.put('/api/kitchen/delivery/:id/deliver', verifyToken, reqKitchen, async (req
 });
 
 start();
-module.exports = app;
+module.exports = app;
