@@ -1039,7 +1039,7 @@ async function doLogin(){
     const r=await fetch(`${API}/auth/login`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password:pwd})});
     const d=await r.json();
     if(d.error){err.textContent=d.error;err.style.display="block";return;}
-    if(d.user.authority==="customer"){window.location.href="/customer";return;}
+    if(!["super_admin","admin","territory_manager"].includes(d.user.authority)){window.location.href=d.redirectTo||"/customer";return;}
     token=d.token;user=d.user;
     sessionStorage.setItem("aToken",token);sessionStorage.setItem("aUser",JSON.stringify(user));
     showApp();loadAll();
@@ -1052,6 +1052,10 @@ function showApp(){
   document.getElementById("sbAv").textContent=user.name?.charAt(0).toUpperCase()||"A";
   document.getElementById("sbName").textContent=user.name||"Admin";
   document.getElementById("sbRole").textContent=user.authority||"admin";
+  if(user.authority==="territory_manager"){
+    ["categories","meals","planmenu","plans","territories","kitchens","settings"].forEach(p=>{
+      const b=document.querySelector(`.sb-item[onclick*="showPage('${p}'"]`);if(b)b.style.display="none";});
+  }
 }
 const pageMeta={dashboard:["Dashboard","Overview"],categories:["Categories","Meal categories"],meals:["Meal Items","Menu management"],planmenu:["Plan Menu Generator","Auto-create schedules"],plans:["Subscription Plans","Plan catalogue"],territories:["Territories","Delivery zones"],kitchens:["Kitchens","Kitchen management"],customers:["Customers","Customer base"],orders:["Orders","Subscription orders"],deliveries:["Deliveries","Daily deliveries"],settings:["Settings","System configuration"],managers:["Managers","Territory & kitchen managers"]};
 function showPage(name,btn){
@@ -2265,7 +2269,7 @@ async function loadManagers(){
   mgrFillKitchens();mgrRoleChange();
   const list=await api(`${API}/admin/managers`);
   document.getElementById('mgrList').innerHTML=Array.isArray(list)&&list.length
-    ?'<table class="tbl"><tr><th>Name</th><th>Phone</th><th>Role</th><th>Territory</th><th>Kitchen</th><th>Status</th><th></th></tr>'+list.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.phone||'')}</td><td>${esc(u.authority)}</td><td>${esc(u.territory_name||'—')}</td><td>${esc(u.kitchen_name||'—')}</td><td>${esc(u.status)}</td><td>${u.status==='active'?`<button class="btn btn-d btn-sm" onclick="delManager(${u.id})">Deactivate</button>`:''}</td></tr>`).join('')+'</table>'
+    ?'<table class="tbl"><tr><th>Name</th><th>Phone</th><th>Role</th><th>Territory</th><th>Kitchen</th><th>Status</th><th></th></tr>'+list.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.phone||'')}</td><td>${esc(u.authority)}</td><td>${esc(u.territory_name||'—')}</td><td>${u.authority==='kitchen_manager'&&(window.user||user).authority!=='territory_manager'?`<select class="fc" style="min-width:120px" onchange="setMgrKitchen(${u.id},this.value)"><option value="">— none —</option>${(_mgKit||[]).map(k=>`<option value="${k.id}" ${k.id==u.kitchen_id?'selected':''}>${esc(k.name)}</option>`).join('')}</select>`:esc(u.kitchen_name||'—')}</td><td>${esc(u.status)}</td><td>${u.status==='active'?`<button class="btn btn-d btn-sm" onclick="delManager(${u.id})">Deactivate</button>`:''}</td></tr>`).join('')+'</table>'
     :'<div style="color:var(--muted)">No managers yet.</div>';
 }
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -2286,6 +2290,11 @@ async function saveManager(){
   showOk('mgrOk','✅ Manager created');
   ['mgName','mgPhone','mgPass'].forEach(i=>document.getElementById(i).value='');
   loadManagers();
+}
+async function setMgrKitchen(id,kid){
+  const d=await api(`${API}/admin/managers/${id}`,{method:'PUT',body:JSON.stringify({kitchen_id:kid||null})});
+  if(d.error){showErr2('mgrErr',d.error);return;}
+  showOk('mgrOk','✅ Kitchen updated');loadManagers();
 }
 async function delManager(id){
   if(!confirm('Deactivate this manager?'))return;
@@ -3334,4 +3343,4 @@ async function loadBrand() {
 loadBrand();
 </script>
 </body>
-</html>
+</html>

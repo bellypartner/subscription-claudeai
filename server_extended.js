@@ -465,6 +465,101 @@ function reqDelivery(req, res, next) {
     next();
 }
 
+
+// ================================================================
+//  ROLE GUARDS + SCOPING (server-side — the UI hiding is not security)
+//  super_admin/admin: everything. territory_manager: own territory only.
+//  kitchen_manager/staff: own kitchen only. sales_manager: sales APIs.
+// ================================================================
+async function loadScope(req) {
+    const u = await db.one(`SELECT id,authority,status,kitchen_id,territory_id FROM users WHERE id=$1`, [req.user.id]);
+    if (!u || u.status === 'inactive') return null;
+    return { role: u.authority, kitchen_id: u.kitchen_id ? parseInt(u.kitchen_id) : null,
+             territory_id: u.territory_id ? parseInt(u.territory_id) : null };
+}
+// Territory-manager may read these global lists but never change them
+const TM_READONLY = /^\/(categories|meal-items|plan-menus?|subscription-plans|territories|kitchens|brand-settings|settings|resync-schedules|reset-password|fix-coordinates)(\/|$)/;
+async function tmOwns(kind, id, tp) {
+    id = parseInt(id); if (!id) return false;
+    let r;
+    if (kind === 'customer') r = await db.one(`SELECT 1 x FROM customers WHERE id=$1 AND territory_id=$2`, [id, tp]);
+    else if (kind === 'order') r = await db.one(`SELECT 1 x FROM orders o JOIN customers c ON o.customer_id=c.id LEFT JOIN kitchens k ON o.kitchen_id=k.id WHERE o.id=$1 AND COALESCE(k.territory_id,c.territory_id)=$2`, [id, tp]);
+    else if (kind === 'delivery') r = await db.one(`SELECT 1 x FROM deliveries d JOIN customers c ON d.customer_id=c.id LEFT JOIN kitchens k ON d.kitchen_id=k.id WHERE d.id=$1 AND COALESCE(k.territory_id,c.territory_id)=$2`, [id, tp]);
+    else if (kind === 'boy') r = await db.one(`SELECT 1 x FROM delivery_boys WHERE id=$1 AND territory_id=$2`, [id, tp]);
+    else if (kind === 'kitchen') r = await db.one(`SELECT 1 x FROM kitchens WHERE id=$1 AND territory_id=$2`, [id, tp]);
+    return !!r;
+}
+app.use('/api/admin', verifyToken, async (req, res, next) => {
+    try {
+        const sc = await loadScope(req);
+        if (!sc) return res.status(401).json({ error: 'Account inactive' });
+        req.scope = sc;
+        const role = sc.role, path = req.path, method = req.method;
+        if (['super_admin','admin'].includes(role)) return next();
+        if (role === 'sales_manager') {
+            if (method === 'GET' && /^\/(territories|delivery-boys|kitchens)\/?$/.test(path)) return next();
+            return res.status(403).json({ error: 'Not authorized' });
+        }
+        if (role !== 'territory_manager') return res.status(403).json({ error: 'Not authorized' });
+        const tp = sc.territory_id;
+        if (!tp) return res.status(403).json({ error: 'No territory assigned to this account' });
+        if (method !== 'GET' && TM_READONLY.test(path)) return res.status(403).json({ error: 'Only admin can change this' });
+        // ownership checks for anything addressed by id
+        let m;
+        const deny = () => res.status(403).json({ error: 'Outside your territory' });
+        if ((m = path.match(/^\/customers\/(\d+)/)) && !(await tmOwns('customer', m[1], tp))) return deny();
+        if ((m = path.match(/^\/orders\/renew\/(\d+)/)) && !(await tmOwns('order', m[1], tp))) return deny();
+        else if ((m = path.match(/^\/orders\/(\d+)/)) && !(await tmOwns('order', m[1], tp))) return deny();
+        if ((m = path.match(/^\/deliveries\/(\d+)/)) && !(await tmOwns('delivery', m[1], tp))) return deny();
+        if ((m = path.match(/^\/delivery-boys\/(\d+)/)) && !(await tmOwns('boy', m[1], tp))) return deny();
+        // writes that reference other records must stay inside the territory
+        if (method !== 'GET' && req.body) {
+            const b = req.body;
+            if (path === '/customers' || /^\/customers\/\d+$/.test(path)) { if (method === 'POST' || b.territory_id !== undefined) b.territory_id = tp; }
+            if (b.kitchen_id && !(await tmOwns('kitchen', b.kitchen_id, tp))) return deny();
+            if (b.delivery_boy_id && !(await tmOwns('boy', b.delivery_boy_id, tp))) return deny();
+            if (path === '/orders' && method === 'POST' && !(await tmOwns('customer', b.customer_id, tp))) return deny();
+        }
+        next();
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+// Kitchen staff are locked to the kitchen on their user record
+app.use('/api/kitchen', verifyToken, async (req, res, next) => {
+    try {
+        const sc = await loadScope(req);
+        if (!sc) return res.status(401).json({ error: 'Account inactive' });
+        req.scope = sc;
+        if (!['kitchen_manager','kitchen_staff'].includes(sc.role)) return next();
+        const kid = sc.kitchen_id;
+        if (!kid) return res.status(403).json({ error: 'No kitchen assigned to your account. Ask admin.' });
+        req.query.kitchen_id = String(kid);
+        if (req.body && typeof req.body === 'object' && req.method !== 'GET') {
+            if ('kitchen_id' in req.body || /assign\/auto/.test(req.path)) req.body.kitchen_id = kid;
+        }
+        let m, ids = [];
+        if ((m = req.path.match(/^\/assign\/(\d+)$/))) ids.push(m[1]);
+        if ((m = req.path.match(/^\/delivery\/(\d+)\//))) ids.push(m[1]);
+        if (req.path === '/assign/reorder' && Array.isArray(req.body?.assignments)) req.body.assignments.forEach(a => ids.push(a.delivery_id));
+        for (const id of ids) {
+            const d = await db.one(`SELECT 1 x FROM deliveries WHERE id=$1 AND kitchen_id=$2`, [parseInt(id), kid]);
+            if (!d) return res.status(403).json({ error: 'Not your kitchen' });
+        }
+        const boyId = req.body?.delivery_boy_id;
+        if (boyId) {
+            const b = await db.one(`SELECT 1 x FROM delivery_boys WHERE id=$1 AND kitchen_id=$2`, [parseInt(boyId), kid]);
+            if (!b) return res.status(403).json({ error: 'Delivery boy is not in your kitchen' });
+        }
+        if (req.path === '/assign/reorder') {
+            for (const a of (req.body.assignments || [])) {
+                if (!a.delivery_boy_id) continue;
+                const b = await db.one(`SELECT 1 x FROM delivery_boys WHERE id=$1 AND kitchen_id=$2`, [parseInt(a.delivery_boy_id), kid]);
+                if (!b) return res.status(403).json({ error: 'Delivery boy is not in your kitchen' });
+            }
+        }
+        next();
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 // ================================================================
 //  BRAND + FEATURES — public endpoint for all frontends
 // ================================================================
@@ -943,7 +1038,10 @@ app.get('/api/kitchen/daily-summary', verifyToken, reqKitchen, async (req, res) 
 
 // Kitchen list of kitchens for the login dropdown
 app.get('/api/kitchen/list', verifyToken, async (req, res) => {
-    try { res.json(await db.all(`SELECT id,name,address FROM kitchens WHERE status='active' ORDER BY name`)); }
+    try {
+        const own = ['kitchen_manager','kitchen_staff'].includes(req.scope?.role) ? req.scope.kitchen_id : null;
+        res.json(await db.all(`SELECT id,name,address FROM kitchens WHERE status='active' ${own?'AND id=$1':''} ORDER BY name`, own?[own]:[]));
+    }
     catch(e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -961,6 +1059,23 @@ app.put('/api/kitchen/delivery/:id/deliver', verifyToken, reqKitchen, async (req
 
 app.get('/api/admin/stats', verifyToken, async (req, res) => {
     try {
+        if (req.scope?.role === 'territory_manager') {
+            const t = parseInt(req.scope.territory_id);
+            const one = async q => (await db.one(q)).c;
+            const oc = `FROM orders o JOIN customers c ON o.customer_id=c.id WHERE c.territory_id=${t} AND o.order_status NOT IN ('website_pending','website_assigned')`;
+            const dc = `FROM deliveries d JOIN customers c ON d.customer_id=c.id WHERE c.territory_id=${t} AND d.delivery_date=CURRENT_DATE AND d.is_sunday_skip=0`;
+            return res.json({
+                totalCustomers: await one(`SELECT COUNT(*)::int c FROM customers WHERE status='active' AND territory_id=${t}`),
+                totalOrders: await one(`SELECT COUNT(*)::int c ${oc}`),
+                activeOrders: await one(`SELECT COUNT(*)::int c ${oc} AND o.order_status='active'`),
+                totalRevenue: await one(`SELECT COALESCE(SUM(o.paid_amount),0) c ${oc}`),
+                pendingDeliveries: await one(`SELECT COUNT(*)::int c ${dc} AND d.status='pending'`),
+                todayDeliveries: await one(`SELECT COUNT(*)::int c ${dc}`),
+                totalMeals: await one(`SELECT COUNT(*)::int c FROM meal_items WHERE status='active'`),
+                totalPlans: await one(`SELECT COUNT(*)::int c FROM subscription_plans WHERE status='active'`),
+                recentOrders: await db.all(`SELECT o.*,c.name as customer_name,p.name as plan_name FROM orders o JOIN customers c ON o.customer_id=c.id LEFT JOIN subscription_plans p ON o.plan_id=p.id WHERE c.territory_id=${t} ORDER BY o.created_at DESC LIMIT 5`)
+            });
+        }
         const [tc,to,ao,tr,pd,td,tm,tp,ro] = await Promise.all([
             db.one(`SELECT COUNT(*)::int as c FROM customers WHERE status='active'`),
             db.one(`SELECT COUNT(*)::int as c FROM orders WHERE order_status NOT IN ('website_pending','website_assigned')`),
@@ -1023,7 +1138,11 @@ app.delete('/api/admin/meal-items/:id', verifyToken, async (req, res) => {
 
 // ==================== ADMIN TERRITORIES ====================
 app.get('/api/admin/territories', verifyToken, async (req, res) => {
-    try { res.json(await db.all(`SELECT * FROM territories WHERE status='active' ORDER BY name`)); }
+    try {
+        const tr = await db.all(`SELECT * FROM territories WHERE status='active' ORDER BY name`);
+        const tpt = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
+        res.json(tpt ? tr.filter(t => t.id == tpt) : tr);
+    }
     catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/admin/territories', verifyToken, async (req, res) => {
@@ -1042,7 +1161,9 @@ app.get('/api/admin/kitchens', verifyToken, async (req, res) => {
         const query = territory_id
             ? `SELECT k.*,t.name as territory_name FROM kitchens k LEFT JOIN territories t ON k.territory_id=t.id WHERE k.status='active' AND k.territory_id=$1 ORDER BY k.name`
             : `SELECT k.*,t.name as territory_name FROM kitchens k LEFT JOIN territories t ON k.territory_id=t.id WHERE k.status='active' ORDER BY k.name`;
-        res.json(await db.all(query, territory_id ? [territory_id] : []));
+        const kr = await db.all(query, territory_id ? [territory_id] : []);
+        const tpk = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
+        res.json(tpk ? kr.filter(k => k.territory_id == tpk) : kr);
     }
     catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -1153,7 +1274,8 @@ app.delete('/api/admin/subscription-plans/:id', verifyToken, async (req, res) =>
 // ==================== ADMIN CUSTOMERS ====================
 app.get('/api/admin/customers', verifyToken, async (req, res) => {
     try {
-        res.json(await db.all(`SELECT c.*,t.name as territory_name,COUNT(o.id)::int as total_orders FROM customers c LEFT JOIN territories t ON c.territory_id=t.id LEFT JOIN orders o ON o.customer_id=c.id WHERE c.status='active' GROUP BY c.id,t.name ORDER BY c.created_at DESC`));
+        const tp = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
+        res.json(await db.all(`SELECT c.*,t.name as territory_name,COUNT(o.id)::int as total_orders FROM customers c LEFT JOIN territories t ON c.territory_id=t.id LEFT JOIN orders o ON o.customer_id=c.id WHERE c.status='active' ${tp?'AND c.territory_id=$1':''} GROUP BY c.id,t.name ORDER BY c.created_at DESC`, tp?[tp]:[]));
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/admin/customers', verifyToken, async (req, res) => {
@@ -1183,7 +1305,8 @@ app.delete('/api/admin/customers/:id', verifyToken, async (req, res) => {
 // ==================== ADMIN ORDERS ====================
 app.get('/api/admin/orders', verifyToken, async (req, res) => {
     try {
-        res.json(await db.all(`SELECT o.*,c.name as customer_name,c.phone as customer_phone,c.diet_preference,p.name as plan_name,k.name as kitchen_name FROM orders o LEFT JOIN customers c ON o.customer_id=c.id LEFT JOIN subscription_plans p ON o.plan_id=p.id LEFT JOIN kitchens k ON o.kitchen_id=k.id ORDER BY o.created_at DESC`));
+        const tp = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
+        res.json(await db.all(`SELECT o.*,c.name as customer_name,c.phone as customer_phone,c.diet_preference,p.name as plan_name,k.name as kitchen_name FROM orders o LEFT JOIN customers c ON o.customer_id=c.id LEFT JOIN subscription_plans p ON o.plan_id=p.id LEFT JOIN kitchens k ON o.kitchen_id=k.id ${tp?'WHERE COALESCE(k.territory_id,c.territory_id)=$1':''} ORDER BY o.created_at DESC`, tp?[tp]:[]));
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1640,6 +1763,7 @@ app.get('/api/admin/deliveries', verifyToken, async (req, res) => {
         const { date, status, kitchen_id } = req.query;
         const params = [];
         let where = 'WHERE d.is_sunday_skip=0';
+        if (req.scope?.role === 'territory_manager') { params.push(req.scope.territory_id); where += ` AND COALESCE(k.territory_id,c.territory_id)=$${params.length}`; }
         if (date) { params.push(date); where += ` AND d.delivery_date=$${params.length}`; }
         if (status) { params.push(status); where += ` AND d.status=$${params.length}`; }
         if (kitchen_id) { params.push(parseInt(kitchen_id)); where += ` AND d.kitchen_id=$${params.length}`; }
@@ -1685,6 +1809,7 @@ app.get('/api/admin/delivery-boys', verifyToken, async (req, res) => {
             LEFT JOIN users u ON db.user_id=u.id
             WHERE db.status='active'`;
         const params = [];
+        if (req.scope?.role === 'territory_manager') { params.push(req.scope.territory_id); q += ` AND db.territory_id=$${params.length}`; }
         if (kitchen_id) { params.push(kitchen_id); q += ` AND db.kitchen_id=$${params.length}`; }
         q += ' ORDER BY db.name';
         res.json(await db.all(q, params));
@@ -2266,6 +2391,7 @@ app.get('/api/admin/map-data', verifyToken, async (req, res) => {
                 WHERE d.delivery_date=$1 AND d.is_sunday_skip=0
                 AND (c.lat_1 IS NOT NULL OR c.lat_2 IS NOT NULL)`;
             const params = [targetDate];
+            if (req.scope?.role === 'territory_manager') q += ` AND COALESCE(k.territory_id,c.territory_id)=${parseInt(req.scope.territory_id)}`;
             if (kitchen_id) { params.push(kitchen_id); q += ` AND d.kitchen_id=$${params.length}`; }
             if (territory_id) { params.push(territory_id); q += ` AND k.territory_id=$${params.length}`; }
             const rows = await db.all(q, params);
@@ -2290,6 +2416,7 @@ app.get('/api/admin/map-data', verifyToken, async (req, res) => {
                 LEFT JOIN kitchens k ON db.kitchen_id=k.id
                 WHERE (c.lat_1 IS NOT NULL OR c.lat_2 IS NOT NULL)`;
             const params = [];
+            if (req.scope?.role === 'territory_manager') q += ` AND c.territory_id=${parseInt(req.scope.territory_id)}`;
             if (territory_id) { params.push(territory_id); q += ` AND c.territory_id=$${params.length}`; }
             if (kitchen_id) { params.push(kitchen_id); q += ` AND db.kitchen_id=$${params.length}`; }
             const rows = await db.all(q, params);
@@ -2531,7 +2658,7 @@ app.get('/api/admin/customers/status', verifyToken, async (req, res) => {
             ) o ON true
             LEFT JOIN subscription_plans p ON o.plan_id=p.id
             LEFT JOIN deliveries d ON d.order_id=o.id
-            WHERE ($1::text = 'all' OR c.status=$1)
+            WHERE ($1::text = 'all' OR c.status=$1) ${req.scope?.role === 'territory_manager' ? 'AND c.territory_id=' + parseInt(req.scope.territory_id) : ''}
             GROUP BY c.id,t.name,db.name,db.phone,o.id,o.order_status,o.end_date,o.pause_start,o.pause_end,p.name
             ORDER BY c.name ASC`, [req.query.status || 'active']);
         res.json(rows);
@@ -2733,6 +2860,18 @@ app.post('/api/admin/managers', verifyToken, async (req, res) => {
         res.status(201).json({ message: 'Created', id: u.id });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
+app.put('/api/admin/managers/:id', verifyToken, async (req, res) => {
+    try {
+        if (!['super_admin','admin'].includes(req.user.authority)) return res.status(403).json({ error: 'Not authorized' });
+        const { kitchen_id, territory_id } = req.body;
+        const t = await db.one(`SELECT authority FROM users WHERE id=$1`, [req.params.id]);
+        if (!t || !MANAGER_ROLES.includes(t.authority)) return res.status(404).json({ error: 'Manager not found' });
+        let terr = territory_id || null;
+        if (kitchen_id) { const k = await db.one(`SELECT territory_id FROM kitchens WHERE id=$1`, [kitchen_id]); if (!k) return res.status(400).json({ error: 'Kitchen not found' }); terr = k.territory_id; }
+        await db.query(`UPDATE users SET kitchen_id=$1, territory_id=COALESCE($2,territory_id) WHERE id=$3`, [kitchen_id||null, terr, req.params.id]);
+        res.json({ message: 'Updated' });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
 app.delete('/api/admin/managers/:id', verifyToken, async (req, res) => {
     try {
         const t = await db.one(`SELECT authority,territory_id FROM users WHERE id=$1`, [req.params.id]);
@@ -2929,8 +3068,9 @@ app.get('/api/admin/rider-locations', verifyToken, async (req, res) => {
         if (!['super_admin','admin','kitchen_manager','sales_manager'].includes(req.user.authority))
             return res.status(403).json({ error: 'Not authorized' });
         const now = Date.now();
+        const tpr = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
         const active = Object.values(riderLocations).filter(r =>
-            (now - new Date(r.updated_at).getTime()) < 5 * 60 * 1000
+            (now - new Date(r.updated_at).getTime()) < 5 * 60 * 1000 && (!tpr || r.territory_id == tpr)
         );
         res.json(active);
     } catch(e) { res.status(500).json({ error: e.message }); }
@@ -3472,7 +3612,10 @@ app.get('/api/kitchen/daily-summary', verifyToken, reqKitchen, async (req, res) 
 
 // Kitchen list of kitchens for the login dropdown
 app.get('/api/kitchen/list', verifyToken, async (req, res) => {
-    try { res.json(await db.all(`SELECT id,name,address FROM kitchens WHERE status='active' ORDER BY name`)); }
+    try {
+        const own = ['kitchen_manager','kitchen_staff'].includes(req.scope?.role) ? req.scope.kitchen_id : null;
+        res.json(await db.all(`SELECT id,name,address FROM kitchens WHERE status='active' ${own?'AND id=$1':''} ORDER BY name`, own?[own]:[]));
+    }
     catch(e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -3487,4 +3630,4 @@ app.put('/api/kitchen/delivery/:id/deliver', verifyToken, reqKitchen, async (req
 });
 
 start();
-module.exports = app;
+module.exports = app;
