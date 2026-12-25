@@ -432,6 +432,15 @@ async function resolveMenuForDelivery(plan, mt, ds, diet, vegWeekdays) {
         const v = isVegCustomer(diet);
         item = v ? slot.dinner_veg_item_id : slot.dinner_item_id;
     }
+    if (!item && diet === 'non_veg') {
+        // Full non-veg customers always get the non-veg dish of the slot, whatever the day type
+        const ids = [slot.primary_item_id, slot.alternate_item_id].filter(Boolean);
+        if (ids.length) {
+            const rows = await db.all(`SELECT id,non_veg_tag FROM meal_items WHERE id=ANY($1)`, [ids]);
+            const nv = ids.find(id => rows.find(r => r.id === id && Number(r.non_veg_tag) === 1));
+            if (nv) item = nv;
+        }
+    }
     if (!item) item = pickItemForCustomer(slot, diet, dayType);
     return { slot_number: slotNum, meal_item_id: item || null };
 }
