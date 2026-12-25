@@ -266,6 +266,9 @@ async function initDB() {
     for (const sql of alters) { try { await db.query(sql); } catch(e) {} }
     // Hierarchy: a delivery boy's territory always equals his kitchen's territory
     try { await db.query(`UPDATE delivery_boys d SET territory_id=k.territory_id FROM kitchens k WHERE d.kitchen_id=k.id AND d.territory_id IS DISTINCT FROM k.territory_id`); } catch(e) {}
+    // Backfill: upcoming unassigned deliveries get the customer's default rider
+    try { await db.query(`UPDATE deliveries d SET delivery_boy_id=c.delivery_boy_id, delivery_sequence=COALESCE(NULLIF(c.delivery_sequence,0),d.delivery_sequence)
+        FROM customers c WHERE d.customer_id=c.id AND d.delivery_boy_id IS NULL AND c.delivery_boy_id IS NOT NULL AND d.status='pending' AND d.delivery_date>=CURRENT_DATE AND d.is_sunday_skip=0`); } catch(e) {}
     // One-time cleanup: cancelled orders must not keep scheduled deliveries
     try {
         await db.query(`DELETE FROM deliveries WHERE status='pending' AND order_id IN (SELECT id FROM orders WHERE order_status='cancelled')`);
@@ -1317,6 +1320,12 @@ app.get('/api/admin/orders', verifyToken, async (req, res) => {
 // /api/admin/orders, extracted so both call paths generate
 // deliveries identically and never drift apart.
 // ============================================================
+
+// Keep upcoming pending deliveries in step with the customer's default rider
+async function syncCustomerRider(customerId) {
+    await db.query(`UPDATE deliveries d SET delivery_boy_id=c.delivery_boy_id, delivery_sequence=COALESCE(NULLIF(c.delivery_sequence,0),d.delivery_sequence)
+        FROM customers c WHERE d.customer_id=c.id AND c.id=$1 AND d.status='pending' AND d.delivery_date>=CURRENT_DATE AND d.is_sunday_skip=0`, [customerId]);
+}
 async function createOrderWithDeliveries({ customer_id, plan_id, kitchen_id, start_date, paid_amount, notes, menu_start_slot }) {
     if (!customer_id || !plan_id || !start_date) {
         const e = new Error('Customer, plan and start date required');
@@ -1419,8 +1428,8 @@ async function createOrderWithDeliveries({ customer_id, plan_id, kitchen_id, sta
         for (const mt of mealTypes) {
             const r = await resolveMenuForDelivery(plan, mt, ds, customer.diet_preference, vegWeekdays);
             await db.query(
-                `INSERT INTO deliveries (order_id,customer_id,kitchen_id,delivery_date,meal_type,slot_number,meal_item_id,is_veg_customer,status,is_sunday_skip) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',0)`,
-                [ord.id, customer_id, kitchen_id||null, ds, mt, r.slot_number, r.meal_item_id, vegCustomer?1:0]
+                `INSERT INTO deliveries (order_id,customer_id,kitchen_id,delivery_date,meal_type,slot_number,meal_item_id,is_veg_customer,status,is_sunday_skip,delivery_boy_id,delivery_sequence) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',0,$9,$10)`,
+                [ord.id, customer_id, kitchen_id||null, ds, mt, r.slot_number, r.meal_item_id, vegCustomer?1:0, customer.delivery_boy_id||null, customer.delivery_sequence||0]
             );
         }
     }
@@ -1867,6 +1876,7 @@ app.put('/api/admin/customers/:id/assign-db', verifyToken, async (req, res) => {
         const { delivery_boy_id, delivery_sequence } = req.body;
         await db.query(`UPDATE customers SET delivery_boy_id=$1,delivery_sequence=COALESCE($2,delivery_sequence) WHERE id=$3`,
             [delivery_boy_id||null, delivery_sequence||null, req.params.id]);
+        await syncCustomerRider(req.params.id);
         res.json({ message: 'Assigned' });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
@@ -2171,6 +2181,7 @@ app.put('/api/admin/customers/:id', verifyToken, async (req, res) => {
             google_location_1||null,lat_1||null,lng_1||null,
             google_location_2||null,lat_2||null,lng_2||null,
             req.params.id]);
+        await syncCustomerRider(req.params.id);
         res.json({ message: 'Updated' });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
@@ -2184,48 +2195,13 @@ app.get('/api/sales/plans', verifyToken, reqSales, async (req, res) => {
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Sales: create order (delegates to same logic)
+// Sales: create order — same shared logic as admin (date-anchored menu, default rider)
 app.post('/api/sales/orders', verifyToken, reqSales, async (req, res) => {
-    req.url = '/api/admin/orders';
-    // Reuse admin order creation by forwarding
     try {
         const { customer_id, plan_id, kitchen_id, start_date, paid_amount, notes, menu_start_slot } = req.body;
-        if (!customer_id || !plan_id || !start_date)
-            return res.status(400).json({ error: 'Customer, plan and start date required' });
-        const plan = await db.one(`SELECT * FROM subscription_plans WHERE id=$1`, [plan_id]);
-        const customer = await db.one(`SELECT * FROM customers WHERE id=$1`, [customer_id]);
-        if (!plan || !customer) return res.status(404).json({ error: 'Plan or customer not found' });
-        const vegCustomer = isVegCustomer(customer.diet_preference);
-        const deliveryDays = (plan.delivery_days||'1,2,3,4,5,6').split(',').map(Number);
-        let allMenuSlots = [];
-        if (plan.plan_menu_id) allMenuSlots = await db.all(`SELECT * FROM plan_menu_slots WHERE plan_menu_id=$1 ORDER BY slot_number`, [plan.plan_menu_id]);
-        const planSlots = allMenuSlots.filter(s => deliveryDays.includes(s.weekday));
-        const startSlotNum = parseInt(menu_start_slot)||1;
-        let startIdx = 0;
-        if (planSlots.length) { const f = planSlots.findIndex(s=>s.slot_number>=startSlotNum); startIdx = f>=0?f:0; }
-        const mealTypes = plan.meal_types?plan.meal_types.split(',').map(s=>s.trim()):['lunch'];
-        const numDeliveries = plan.num_deliveries||24;
-        function genDatesForDays(startStr, count, allowed) {
-            const dates=[]; const d=new Date(startStr+'T12:00:00Z');
-            while(dates.length<count){const dow=d.getUTCDay();if(dow!==0&&allowed.includes(dow))dates.push(d.toISOString().split('T')[0]);d.setUTCDate(d.getUTCDate()+1);}
-            return dates;
-        }
-        const dates = genDatesForDays(start_date, numDeliveries, deliveryDays);
-        const end_date = dates[dates.length-1];
-        const ord = await db.one(`INSERT INTO orders (customer_id,plan_id,kitchen_id,start_date,end_date,menu_start_slot,total_amount,paid_amount,notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-            [customer_id,plan_id,kitchen_id||null,start_date,end_date,startSlotNum,plan.price,paid_amount||0,notes||'']);
-        for (let i=0;i<dates.length;i++) {
-            const ds=dates[i]; const slotIdx=(startIdx+i)%(planSlots.length||1);
-            const slot=planSlots.length>0?planSlots[slotIdx]:null;
-            for (const mt of mealTypes) {
-                let mealItemId=null;
-                if(slot) mealItemId=pickItemForCustomer(slot,customer.diet_preference);
-                await db.query(`INSERT INTO deliveries (order_id,customer_id,kitchen_id,delivery_date,meal_type,slot_number,meal_item_id,is_veg_customer,status,is_sunday_skip) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',0)`,
-                    [ord.id,customer_id,kitchen_id||null,ds,mt,slot?.slot_number||null,mealItemId,vegCustomer?1:0]);
-            }
-        }
-        res.status(201).json({ message:'Order created', orderId:ord.id, deliveries:dates.length*mealTypes.length });
-    } catch(e) { console.error(e); res.status(400).json({ error: e.message }); }
+        const result = await createOrderWithDeliveries({ customer_id, plan_id, kitchen_id, start_date, paid_amount, notes, menu_start_slot });
+        res.status(201).json({ message: 'Order created', orderId: result.orderId, deliveries: result.deliveries });
+    } catch(e) { console.error(e); res.status(e.statusCode || 400).json({ error: e.message }); }
 });
 
 // Sales: daily delivery status
