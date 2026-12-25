@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Delivery</title>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -12,7 +12,7 @@
 body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-size:14px;max-width:480px;margin:0 auto;}
 
 #loginPage{display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#064e3b,#065f46,#047857);padding:20px;}
-.lcard{background:white;padding:40px 32px;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:100%;}
+.lcard{background:var(--card);padding:40px 32px;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:100%;}
 .lbrand{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
 .lbrand-ico{width:44px;height:44px;background:var(--g);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;}
 .lbrand h1{font-size:20px;font-weight:700;}
@@ -42,7 +42,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
 .pb-lbl{font-size:12px;opacity:.85;}
 .pb-bar-wrap{flex:1;margin:0 16px;}
 .pb-bar{height:8px;background:rgba(255,255,255,.3);border-radius:4px;}
-.pb-bar-fill{height:8px;background:white;border-radius:4px;transition:width .4s;}
+.pb-bar-fill{height:8px;background:var(--card);border-radius:4px;transition:width .4s;}
 .pb-pct{color:white;font-size:20px;font-weight:800;}
 
 /* CONTENT */
@@ -50,7 +50,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
 .date-label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;}
 
 /* DELIVERY CARD */
-.del-card{background:white;border-radius:14px;border:1px solid var(--border);margin-bottom:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.07);}
+.del-card{background:var(--card);border-radius:14px;border:1px solid var(--border);margin-bottom:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.07);}
 .del-card.done{opacity:.6;}
 .del-card.skipped{opacity:.5;background:var(--bg);}
 .del-hd{padding:14px 15px;display:flex;align-items:flex-start;gap:12px;}
@@ -64,7 +64,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
 .del-addr{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;}
 .del-phone{font-size:12px;color:var(--blue);display:flex;align-items:center;gap:4px;margin-top:4px;}
 .del-actions{padding:10px 15px 14px 55px;display:flex;gap:8px;}
-.btn-deliver{flex:1;padding:11px;background:var(--g);color:white;border:none;border-radius:10px;font-size:14px;font-weight:700;font-family:"DM Sans",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;}
+.btn-deliver{flex:1;padding:11px;background:var(--g);color:var(--on-g);border:none;border-radius:10px;font-size:14px;font-weight:700;font-family:"DM Sans",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;}
 .btn-deliver:hover{background:var(--gd);}
 .btn-skip{padding:11px 14px;background:var(--bg);color:var(--muted);border:1.5px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;font-family:"DM Sans",sans-serif;cursor:pointer;}
 .btn-skip:hover{border-color:var(--red);color:var(--red);}
@@ -82,7 +82,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
 .loading{text-align:center;padding:40px;color:var(--muted);}
 
 /* ALL DONE SCREEN */
-.all-done{text-align:center;padding:48px 20px;background:white;border-radius:16px;margin-top:20px;border:1px solid var(--border);}
+.all-done{text-align:center;padding:48px 20px;background:var(--card);border-radius:16px;margin-top:20px;border:1px solid var(--border);}
 .all-done-icon{font-size:56px;margin-bottom:16px;}
 .all-done h2{font-size:22px;font-weight:800;color:var(--gd);margin-bottom:8px;}
 .all-done p{color:var(--muted);font-size:14px;}
@@ -93,6 +93,15 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
   #tab-map-content{height:calc(100vh - 110px)!important;}
 }
 </style>
+<meta name="theme-color" content="#050705">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rider">
+<link rel="manifest" href="/manifest-delivery.json">
+<link rel="icon" type="image/png" href="/icons/delivery-192.png">
+<link rel="apple-touch-icon" href="/icons/delivery-maskable-180.png">
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 
@@ -321,6 +330,7 @@ function renderList(deliveries) {
         ${isSkip?`<div class="status-tag status-skip">Skipped</div>`:""}
       </div>
       ${!isDone&&!isSkip?`<div class="del-actions">
+        ${d.picked_up_at?"":`<button class="btn-pick" onclick="pickUp(${d.id},this)"><i class="fas fa-motorcycle"></i> Picked Up</button>`}
         <button class="btn-deliver" onclick="markStatus(${d.id},'delivered')"><i class="fas fa-check"></i> Mark Delivered</button>
         <button class="btn-skip" onclick="markStatus(${d.id},'skipped')"><i class="fas fa-times"></i></button>
       </div>`:""}
@@ -335,6 +345,16 @@ function renderList(deliveries) {
     </div>`;
   }
   list.innerHTML = html;
+}
+
+async function pickUp(id, btn) {
+  if (btn) { btn.disabled=true; btn.innerHTML='<span class="spinner"></span>'; }
+  try {
+    const r = await fetch(`${API}/delivery/pickup/${id}`, {method:"PUT", headers:{"Authorization":"Bearer "+token}});
+    const d = await r.json();
+    if (d.error) { alert(d.error); if(btn){btn.disabled=false;btn.innerHTML='<i class="fas fa-motorcycle"></i> Picked Up';} return; }
+    if (btn) btn.remove();
+  } catch(e) { if(btn){btn.disabled=false;btn.innerHTML='<i class="fas fa-motorcycle"></i> Picked Up';} }
 }
 
 async function markStatus(id, status) {
@@ -389,5 +409,6 @@ async function loadBrand() {
 }
 loadBrand();
 </script>
+<script>if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>
 </body>
 </html>

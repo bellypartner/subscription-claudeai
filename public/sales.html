@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Salad Caffe — Sales</title>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -11,7 +11,7 @@
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-size:14px;}
 #loginPage{display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#1e1b4b,#312e81,#4338ca);}
-.lcard{background:white;padding:44px 40px;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:100%;max-width:400px;}
+.lcard{background:var(--card);padding:44px 40px;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:100%;max-width:400px;}
 .lbrand{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
 .lbrand-ico{width:44px;height:44px;background:var(--purple);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;}
 .lbrand h1{font-size:22px;font-weight:700;}
@@ -38,11 +38,11 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
 .tab-panel{display:none;}.tab-panel.active{display:block;}
 .sec-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
 .sec-title{font-size:16px;font-weight:700;}
-.card{background:white;border-radius:12px;box-shadow:var(--sh);border:1px solid var(--border);overflow:hidden;margin-bottom:18px;}
+.card{background:var(--card);border-radius:12px;box-shadow:var(--sh);border:1px solid var(--border);overflow:hidden;margin-bottom:18px;}
 .card-hd{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
 .card-title{font-size:14.5px;font-weight:700;}
 .card-body{padding:18px;}
-.fc{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-family:"DM Sans",sans-serif;color:var(--dk);background:white;}
+.fc{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-family:"DM Sans",sans-serif;color:var(--dk);background:var(--card);}
 .fc:focus{outline:none;border-color:var(--purple);}
 textarea.fc{resize:vertical;min-height:72px;}
 .fg{margin-bottom:14px;}
@@ -52,7 +52,7 @@ textarea.fc{resize:vertical;min-height:72px;}
 .btn{display:inline-flex;align-items:center;gap:5px;padding:9px 16px;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;font-family:"DM Sans",sans-serif;}
 .btn-p{background:var(--purple);color:white;}.btn-p:hover{background:#7c3aed;}
 .btn-g{background:var(--g);color:white;}.btn-g:hover{background:var(--gd);}
-.btn-o{background:white;border:1.5px solid var(--border);color:var(--mid);}
+.btn-o{background:var(--card);border:1.5px solid var(--border);color:var(--mid);}
 .btn-r{background:var(--rl);color:var(--red);border:1px solid #fecaca;}
 .btn-b{background:var(--bl);color:var(--blue);border:1px solid #bfdbfe;}
 .btn-sm{padding:5px 10px;font-size:11.5px;border-radius:6px;}
@@ -71,10 +71,10 @@ tbody tr:hover{background:var(--bg);}
 .bp{background:var(--pl);color:var(--purple);}
 .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;align-items:center;justify-content:center;}
 .modal-bg.show{display:flex;}
-.modal-box{background:white;border-radius:16px;width:100%;max-width:620px;max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2);animation:mi .2s ease;}
+.modal-box{background:var(--card);border-radius:16px;width:100%;max-width:620px;max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2);animation:mi .2s ease;}
 .modal-box.wide{max-width:780px;}
 @keyframes mi{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
-.modal-hd{padding:18px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);position:sticky;top:0;background:white;z-index:1;}
+.modal-hd{padding:18px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card);z-index:1;}
 .modal-title{font-size:17px;font-weight:700;}
 .modal-close{background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer;}
 .modal-body{padding:20px 24px 26px;}
@@ -83,7 +83,7 @@ tbody tr:hover{background:var(--bg);}
 .as{background:var(--gl);color:var(--gd);border:1px solid var(--gm);}
 .ae{background:var(--rl);color:var(--red);border:1px solid #fecaca;}
 .stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
-.stat-card{background:white;border-radius:12px;padding:18px;box-shadow:var(--sh);border:1px solid var(--border);}
+.stat-card{background:var(--card);border-radius:12px;padding:18px;box-shadow:var(--sh);border:1px solid var(--border);}
 .stat-val{font-size:24px;font-weight:800;line-height:1;}
 .stat-lbl{font-size:11.5px;color:var(--muted);margin-top:3px;}
 .progress-bar-wrap{background:var(--border);border-radius:4px;height:6px;margin-top:6px;}
@@ -92,7 +92,7 @@ tbody tr:hover{background:var(--bg);}
 .search-bar input{flex:1;}
 .status-tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;}
 .chip-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px;}
-.chip{padding:5px 12px;border:1.5px solid var(--border);border-radius:20px;cursor:pointer;font-size:12px;font-weight:600;background:white;transition:all .15s;}
+.chip{padding:5px 12px;border:1.5px solid var(--border);border-radius:20px;cursor:pointer;font-size:12px;font-weight:600;background:var(--card);transition:all .15s;}
 .chip.on{background:var(--gl);border-color:var(--g);color:var(--gd);}
 .empty{text-align:center;padding:40px 20px;color:var(--muted);}
 .empty i{font-size:32px;margin-bottom:12px;display:block;opacity:.3;}
@@ -100,6 +100,15 @@ tbody tr:hover{background:var(--bg);}
 @keyframes sp{to{transform:rotate(360deg);}}
 .loading{text-align:center;padding:28px;color:var(--muted);}
 </style>
+<meta name="theme-color" content="#050705">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sales">
+<link rel="manifest" href="/manifest-sales.json">
+<link rel="icon" type="image/png" href="/icons/sales-192.png">
+<link rel="apple-touch-icon" href="/icons/sales-maskable-180.png">
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 
@@ -611,7 +620,7 @@ function searchSaleCustomer() {
   if (!q) { results.innerHTML=""; return; }
   const filtered = allCustomers.filter(c=>c.name.toLowerCase().includes(q)||c.phone.includes(q)).slice(0,5);
   results.innerHTML = filtered.map(c=>`
-    <div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer;background:white;" onclick="selectSaleCustomer(${c.id})">
+    <div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer;background:var(--card);" onclick="selectSaleCustomer(${c.id})">
       <strong>${c.name}</strong> · ${c.phone} · ${c.diet_preference||"non_veg"}
       ${c.latest_plan?`<span class="badge bg" style="margin-left:6px;font-size:10px">${c.latest_plan}</span>`:""}
     </div>`).join("") || "<div style='color:var(--muted);font-size:13px;padding:8px'>No customers found</div>";
@@ -723,5 +732,6 @@ async function cascadeSaleKitchen() {
 }
 
 </script>
+<script>if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>
 </body>
 </html>

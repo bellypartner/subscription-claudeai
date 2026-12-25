@@ -197,6 +197,12 @@ async function initDB() {
         skipped_reason TEXT, is_sunday_skip INTEGER DEFAULT 0,
         notes TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
     )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY, customer_id INTEGER NOT NULL, title TEXT NOT NULL, body TEXT,
+        type TEXT DEFAULT 'info', created_at TIMESTAMPTZ DEFAULT NOW(), read_at TIMESTAMPTZ
+    )`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_notif_cust ON notifications(customer_id, id DESC)`);
+    await db.query(`ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS picked_up_at TIMESTAMPTZ`);
     await db.query(`CREATE TABLE IF NOT EXISTS meal_skip_log (
         id SERIAL PRIMARY KEY,
         delivery_id INTEGER NOT NULL REFERENCES deliveries(id),
@@ -613,6 +619,39 @@ app.post('/api/admin/brand-settings', verifyToken, async (req, res) => {
         }
         res.json({ message: 'Brand settings saved' });
     } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// Customer in-app notification helper (never throws)
+async function notifyCustomer(customerId, title, body, type) {
+    try { await db.query(`INSERT INTO notifications (customer_id,title,body,type) VALUES ($1,$2,$3,$4)`, [customerId, title, body||null, type||'info']); } catch(e) { console.error('notify', e.message); }
+}
+const MEAL_LABEL = { breakfast:'Breakfast', lunch:'Lunch', dinner:'Dinner' };
+
+// Per-app install manifests (distinct icon + start page for each portal)
+const APPS = {
+    customer: { name: 'Customer', start: '/customer', icon: 'customer' },
+    delivery: { name: 'Rider',    start: '/delivery', icon: 'delivery' },
+    kitchen:  { name: 'Kitchen',  start: '/kitchen',  icon: 'kitchen'  },
+    admin:    { name: 'Admin',    start: '/',         icon: 'admin'    },
+    sales:    { name: 'Sales',    start: '/sales',    icon: 'sales'    }
+};
+app.get('/manifest-:app.json', (req, res) => {
+    const a = APPS[req.params.app];
+    if (!a) return res.status(404).end();
+    const long = a.name === 'Customer' ? BRAND.name : `${BRAND.name} ${a.name}`;
+    res.type('application/manifest+json').json({
+        id: a.start, name: long, short_name: a.name === 'Customer' ? BRAND.name : a.name,
+        description: `${BRAND.name} ${a.name} app`,
+        scope: a.start === '/' ? '/' : a.start + '/', start_url: a.start,
+        display: 'standalone', orientation: 'portrait',
+        background_color: '#050705', theme_color: '#050705',
+        icons: [
+            { src: `/icons/${a.icon}-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: `/icons/${a.icon}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: `/icons/${a.icon}-maskable-192.png`, sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+            { src: `/icons/${a.icon}-maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ]
+    });
 });
 
 // Dynamic manifest.json
@@ -2026,7 +2065,23 @@ app.put('/api/delivery/mark/:id', verifyToken, reqDelivery, async (req, res) => 
         const da = status==='delivered' ? new Date().toISOString() : null;
         await db.query(`UPDATE deliveries SET status=$1,delivered_at=COALESCE($2,delivered_at),notes=COALESCE($3,notes),delivery_agent=$4 WHERE id=$5`,
             [status, da, notes||null, req.user.name, req.params.id]);
+        if (status==='delivered') await notifyCustomer(delivery.customer_id, 'Delivered \u2705', `Your ${MEAL_LABEL[delivery.meal_type]||delivery.meal_type} has been delivered. Enjoy your meal!`, 'delivered');
         res.json({ message: status==='delivered' ? 'Marked as delivered' : 'Marked as skipped' });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+
+// Rider picked up the food and is on the way
+app.put('/api/delivery/pickup/:id', verifyToken, reqDelivery, async (req, res) => {
+    try {
+        const r = await db.one(`SELECT id,name FROM delivery_boys WHERE user_id=$1`, [req.user.id]);
+        if (!r) return res.status(403).json({ error: 'Not authorized' });
+        const d = await db.one(`SELECT * FROM deliveries WHERE id=$1 AND delivery_boy_id=$2`, [req.params.id, r.id]);
+        if (!d) return res.status(404).json({ error: 'Delivery not found or not assigned to you' });
+        if (d.status !== 'pending') return res.status(400).json({ error: 'Already ' + d.status });
+        if (d.picked_up_at) return res.json({ message: 'Already marked on the way' });
+        await db.query(`UPDATE deliveries SET picked_up_at=NOW() WHERE id=$1`, [d.id]);
+        await notifyCustomer(d.customer_id, 'On the way \ud83d\udef5', `${r.name||'Your rider'} has picked up your ${MEAL_LABEL[d.meal_type]||d.meal_type} and is on the way.`, 'picked_up');
+        res.json({ message: 'Marked on the way' });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -2046,18 +2101,22 @@ app.put('/api/kitchen/mark-ready/:date/:mealType', verifyToken, reqKitchen, asyn
         }
         // If still no kitchen, mark ALL pending deliveries for this date/meal regardless of kitchen
         if (kitchenId) {
-            await db.query(
+            const fresh = await db.all(
                 `UPDATE deliveries SET food_ready=1
-                 WHERE kitchen_id=$1 AND delivery_date=$2 AND meal_type=$3 AND status='pending'`,
+                 WHERE kitchen_id=$1 AND delivery_date=$2 AND meal_type=$3 AND status='pending' AND COALESCE(food_ready,0)<>1
+                 RETURNING customer_id`,
                 [kitchenId, req.params.date, req.params.mealType]
             );
+            for (const f of fresh) await notifyCustomer(f.customer_id, 'Food is ready \ud83c\udf71', `Your ${MEAL_LABEL[req.params.mealType]||req.params.mealType} is freshly prepared and will be handed to the rider shortly.`, 'ready');
         } else {
             // Fallback: mark all deliveries for this date/meal (single kitchen setup)
-            await db.query(
+            const fresh = await db.all(
                 `UPDATE deliveries SET food_ready=1
-                 WHERE delivery_date=$1 AND meal_type=$2 AND status='pending'`,
+                 WHERE delivery_date=$1 AND meal_type=$2 AND status='pending' AND COALESCE(food_ready,0)<>1
+                 RETURNING customer_id`,
                 [req.params.date, req.params.mealType]
             );
+            for (const f of fresh) await notifyCustomer(f.customer_id, 'Food is ready \ud83c\udf71', `Your ${MEAL_LABEL[req.params.mealType]||req.params.mealType} is freshly prepared and will be handed to the rider shortly.`, 'ready');
         }
         res.json({ message: `${req.params.mealType} marked ready — delivery boys can now see orders` });
     } catch(e) { res.status(500).json({ error: e.message }); }
@@ -2774,6 +2833,22 @@ app.get('/api/customer/onboarding', verifyToken, reqCust, async (req, res) => {
             needs_terms: !!(s.terms_and_conditions) && (c?.terms_accepted_version || 0) < version,
             needs_password: !!u && bcrypt.compareSync(String(u.phone || ''), u.password)
         });
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/customer/notifications', verifyToken, reqCust, async (req, res) => {
+    try {
+        const c = await db.one(`SELECT id FROM customers WHERE user_id=$1`, [req.user.id]);
+        if (!c) return res.json({ unread: 0, items: [] });
+        const items = await db.all(`SELECT id,title,body,type,created_at,read_at FROM notifications WHERE customer_id=$1 ORDER BY id DESC LIMIT 40`, [c.id]);
+        const u = await db.one(`SELECT COUNT(*)::int n FROM notifications WHERE customer_id=$1 AND read_at IS NULL`, [c.id]);
+        res.json({ unread: u.n, items });
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/customer/notifications/read', verifyToken, reqCust, async (req, res) => {
+    try {
+        const c = await db.one(`SELECT id FROM customers WHERE user_id=$1`, [req.user.id]);
+        if (c) await db.query(`UPDATE notifications SET read_at=NOW() WHERE customer_id=$1 AND read_at IS NULL`, [c.id]);
+        res.json({ ok: true });
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/customer/accept-terms', verifyToken, reqCust, async (req, res) => {
