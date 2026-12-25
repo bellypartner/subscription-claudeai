@@ -683,7 +683,7 @@ select[multiple].fc{height:120px;}
       <strong>How items work:</strong><br>
       🔴 <strong>Primary</strong> = main item served on this day type (veg or non-veg)<br>
       🟢 <strong>Alternate</strong> = substitute for customers with opposite diet<br>
-      <span style="color:var(--muted);font-size:11.5px;">For combo plans, assign a separate Dinner Menu on the plan.</span>
+      <span style="color:var(--muted);font-size:11.5px;">Lunch+Dinner combo plans: fill the two Dinner items below (otherwise dinner repeats the lunch item).</span>
     </div>
     <div class="fg">
       <label class="fl">🔴/🟢 Primary Item (main day item)</label>
@@ -692,6 +692,14 @@ select[multiple].fc{height:120px;}
     <div class="fg">
       <label class="fl">↳ Alternate Item (opposite diet substitute)</label>
       <select class="fc" id="seAlternate"><option value="">— Select item —</option></select>
+    </div>
+    <div class="fg">
+      <label class="fl">🍽️ Dinner item — Non-Veg / Mixed (Lunch+Dinner combo only)</label>
+      <select class="fc" id="seDinner"><option value="">— None —</option></select>
+    </div>
+    <div class="fg">
+      <label class="fl">🍽️ Dinner item — Veg (Lunch+Dinner combo only)</label>
+      <select class="fc" id="seDinnerVeg"><option value="">— None —</option></select>
     </div>
 
     <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:6px;" onclick="saveSlotEdit()">
@@ -1969,6 +1977,7 @@ function renderSlotGrid(slots) {
         <div class="slot-day-badge" style="${dayBadgeStyle}">${isVeg?"Veg Day":"Non-Veg Day"}</div>
         <div class="slot-item" title="${primaryLabel}">${slot.primary_item_name||'<span style="color:var(--red)">No item</span>'}</div>
         <div class="slot-alt" title="${altLabel}">↳ ${slot.alternate_item_name||'<span style="color:var(--red)">No alt</span>'}</div>
+        ${(slot.dinner_item_name||slot.dinner_veg_item_name)?`<div class="slot-alt" title="Dinner (combo plans)">🍽️ ${slot.dinner_item_name||'-'} / ${slot.dinner_veg_item_name||'-'}</div>`:''}
 
         ${!slot.primary_item_id||!slot.alternate_item_id?'<div class="slot-warn"><i class="fas fa-exclamation-triangle"></i> Incomplete</div>':""} 
       </div>`;
@@ -2050,11 +2059,15 @@ function openSlotEdit(menuId, slotNum, primaryId, altId) {
   const items = window.allMealItems || [];
   const opts = '<option value="">— None —</option>' +
     items.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
-  ['sePrimary','seAlternate'].forEach(id => {
+  ['sePrimary','seAlternate','seDinner','seDinnerVeg'].forEach(id => {
     document.getElementById(id).innerHTML = opts;
   });
   document.getElementById('sePrimary').value = primaryId || '';
   document.getElementById('seAlternate').value = altId || '';
+  const _m = (typeof savedMenus!=='undefined' ? savedMenus : []).find(m => m.id == menuId);
+  const _s = _m && (_m.slots||[]).find(x => x.slot_number == slotNum);
+  document.getElementById('seDinner').value = (_s && _s.dinner_item_id) || '';
+  document.getElementById('seDinnerVeg').value = (_s && _s.dinner_veg_item_id) || '';
   openModal('slotEditModal');
 }
 
@@ -2066,6 +2079,8 @@ async function saveSlotEdit() {
     body: JSON.stringify({
       primary_item_id: document.getElementById('sePrimary').value || null,
       alternate_item_id: document.getElementById('seAlternate').value || null,
+      dinner_item_id: document.getElementById('seDinner').value || null,
+      dinner_veg_item_id: document.getElementById('seDinnerVeg').value || null,
     })
   });
   if (d.error) { alert('Error: ' + d.error); return; }
