@@ -405,16 +405,19 @@ select[multiple].fc{height:120px;}
         </table></div></div>
       </div>
       <div id="page-territories" class="page">
-        <div class="sec-hd"><span class="sec-title">Territories</span><button class="btn btn-g" onclick="openModal('terrModal')"><i class="fas fa-plus"></i> Add Territory</button></div>
+        <div class="sec-hd"><span class="sec-title">States &amp; Territories</span><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-o" onclick="openState()"><i class="fas fa-plus"></i> Add State</button><button class="btn btn-g" onclick="openModal('terrModal')"><i class="fas fa-plus"></i> Add Territory</button></div></div>
         <div class="alert as" id="terrOk"></div><div class="alert ae" id="terrErr"></div>
-        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Description</th><th>Items</th><th></th></tr></thead>
-        <tbody id="terrBody"><tr><td colspan="2" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
+        <div class="card hier-note"><b>Structure:</b> State &rarr; Territory &rarr; Kitchens &rarr; Delivery boys. A state holds many territories; a territory holds many kitchens.</div>
+        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>State</th><th>Territory</th><th>Kitchens</th><th>Description</th><th></th></tr></thead>
+        <tbody id="terrBody"><tr><td colspan="5" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
+        <div class="sec-hd" style="margin-top:22px;"><span class="sec-title">States</span></div>
+        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>State</th><th>Territories</th><th></th></tr></thead><tbody id="stateBody"></tbody></table></div></div>
       </div>
       <div id="page-kitchens" class="page">
         <div class="sec-hd"><span class="sec-title">Kitchens</span><button class="btn btn-g" onclick="openModal('kitchenModal')"><i class="fas fa-plus"></i> Add Kitchen</button></div>
         <div class="alert as" id="kitOk"></div><div class="alert ae" id="kitErr"></div>
-        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Territory</th><th>Capacity</th><th>Address</th><th></th></tr></thead>
-        <tbody id="kitBody"><tr><td colspan="4" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
+        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Name</th><th>State</th><th>Territory</th><th>Capacity</th><th>Address</th><th></th></tr></thead>
+        <tbody id="kitBody"><tr><td colspan="6" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
       <div id="page-customers" class="page">
         <div class="sec-hd">
@@ -442,7 +445,7 @@ select[multiple].fc{height:120px;}
         <tbody id="orderBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
       <div id="page-deliveries" class="page">
-        <div class="sec-hd"><span class="sec-title">Deliveries</span></div>
+        <div class="sec-hd"><span class="sec-title">Deliveries</span><button class="btn btn-red" onclick="openMassCancel()"><i class="fas fa-ban"></i> Cancel a day</button></div>
         <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
           <input type="date" class="fc" id="delDate" style="width:180px;" onchange="loadDeliveries()">
           <select class="fc" id="delStatus" style="width:160px;" onchange="loadDeliveries()">
@@ -872,7 +875,8 @@ select[multiple].fc{height:120px;}
 <div class="modal-bg" id="terrModal"><div class="modal-box">
   <div class="modal-hd"><span class="modal-title">Add Territory</span><button class="modal-close" onclick="closeModal('terrModal')">&times;</button></div>
   <div class="modal-body">
-    <div class="fg"><label class="fl">Name *</label><input type="text" class="fc" id="tName" placeholder="e.g. North Zone"></div>
+    <div class="fg"><label class="fl">State *</label><select class="fc" id="tState"><option value="">Select State</option></select></div>
+    <div class="fg"><label class="fl">Name *</label><input type="text" class="fc" id="tName" placeholder="e.g. Trivandrum"></div>
     <div class="fg"><label class="fl">Description</label><textarea class="fc" id="tDesc" placeholder="Coverage area..."></textarea></div>
     <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="addTerritory()">Create Territory</button>
   </div>
@@ -1130,7 +1134,7 @@ function delBadge(s){const m={delivered:"<span class='badge bg'>Delivered</span>
 function fmtDate(v){if(!v)return"";return String(v).split("T")[0];}
 function dietLabel(s){const m={pure_veg:"Pure Veg",eggetarian:"Eggetarian",vegan:"Vegan",non_veg:"Non-Veg",mixed:"Mixed"};return m[s]||s||"?";}
 async function loadAll(){
-  await Promise.all([loadStats(),loadCategories(),loadMeals(),loadTerritories(),loadKitchens(),loadPlans(),loadCustomers(),loadDeliveryBoys()]);
+  await Promise.all([loadStats(),loadCategories(),loadMeals(),loadStates(),loadTerritories(),loadKitchens(),loadPlans(),loadCustomers(),loadDeliveryBoys()]);
   try { window.allMealItems = await api(`${API}/admin/meal-items`); } catch(e) {}
   try {
     const s = await api(`${API}/admin/settings`);
@@ -1316,18 +1320,51 @@ async function loadSavedMenusForPlan(){
   }catch(e){}
 }
 
+let states=[];
+async function loadStates(){
+  try{
+    const data=await api(`${API}/admin/states`);states=Array.isArray(data)?data:[];
+    ["tState","editTerrState"].forEach(id=>{const el=document.getElementById(id);if(!el)return;const cur=el.value;el.innerHTML=(id==="tState"?"<option value=''>Select State</option>":"")+states.map(s=>`<option value="${s.id}">${esc2(s.name)}</option>`).join("");if(cur)el.value=cur;});
+    const b=document.getElementById("stateBody");if(!b)return;
+    b.innerHTML=states.length?states.map(s=>`<tr><td><strong>${esc2(s.name)}</strong></td><td>${s.territory_count}</td><td style="white-space:nowrap"><button class="btn btn-o btn-sm" onclick="openState(${s.id},'${esc2(s.name).replace(/'/g,"")}')"><i class="fas fa-edit"></i></button> <button class="btn btn-o btn-sm" onclick="delState(${s.id})"><i class="fas fa-trash"></i></button></td></tr>`).join(""):"<tr><td colspan='3'><div class='empty'><p>No states yet</p></div></td></tr>";
+  }catch(e){}
+}
+function esc2(v){return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}
+function openState(id,name){document.getElementById("stateId").value=id||"";document.getElementById("stateName").value=name||"";document.getElementById("stateTitle").textContent=id?"Rename State":"Add State";openModal("stateModal");}
+async function saveState(){
+  const id=document.getElementById("stateId").value,name=document.getElementById("stateName").value.trim();if(!name)return;
+  const d=await api(`${API}/admin/states`+(id?`/${id}`:""),{method:id?"PUT":"POST",body:JSON.stringify({name})});
+  if(d.error){showErr2("terrErr",d.error);return;}closeModal("stateModal");await loadStates();await loadTerritories();
+}
+async function delState(id){
+  if(!confirm("Delete this state?"))return;
+  const d=await api(`${API}/admin/states/${id}`,{method:"DELETE"});if(d.error){showErr2("terrErr",d.error);return;}
+  showOk("terrOk","State deleted");await loadStates();await loadTerritories();
+}
+async function delTerritory(id){
+  if(!confirm("Delete this territory?"))return;
+  const d=await api(`${API}/admin/territories/${id}`,{method:"DELETE"});if(d.error){showErr2("terrErr",d.error);return;}
+  showOk("terrOk",d.message||"Territory deleted");await loadTerritories();await loadKitchens();await loadStates();
+}
+async function delKitchen(id){
+  if(!confirm("Delete this kitchen?"))return;
+  const d=await api(`${API}/admin/kitchens/${id}`,{method:"DELETE"});if(d.error){showErr2("kitErr",d.error);return;}
+  showOk("kitOk",d.message||"Kitchen deleted");await loadKitchens();await loadTerritories();
+}
 async function loadTerritories(){
   try{
     const data=await api(`${API}/admin/territories`);territories=data||[];
-    ["kTerritory","cTerritory","dbTerritory"].forEach(id=>{const el=document.getElementById(id);if(!el)return;el.innerHTML="<option value=''>Select Territory</option>";territories.forEach(t=>{const o=document.createElement("option");o.value=t.id;o.text=t.name;el.appendChild(o);});});
+    ["kTerritory","cTerritory","dbTerritory"].forEach(id=>{const el=document.getElementById(id);if(!el)return;el.innerHTML="<option value=''>Select Territory</option>";territories.forEach(t=>{const o=document.createElement("option");o.value=t.id;o.text=(t.state_name?t.state_name+" \u203a ":"")+t.name;el.appendChild(o);});});
+    const ek=document.getElementById("editKitTerr");if(ek)ek.innerHTML=territories.map(t=>`<option value="${t.id}">${esc2((t.state_name?t.state_name+" \u203a ":"")+t.name)}</option>`).join("");
     const body=document.getElementById("terrBody");
-    if(!territories.length){body.innerHTML="<tr><td colspan='2'><div class='empty'><i class='fas fa-map-marker-alt'></i><p>No territories</p></div></td></tr>";return;}
-    body.innerHTML=territories.map(t=>`<tr><td><strong>${t.name}</strong></td><td>${t.description||"?"}</td><td><button class="btn btn-o btn-sm" onclick="openEditTerr(${t.id},'${t.name.replace(/'/g,"")}','${(t.description||"").replace(/'/g,"")}')"><i class="fas fa-edit"></i></button></td></tr>`).join("");
+    if(!territories.length){body.innerHTML="<tr><td colspan='5'><div class='empty'><i class='fas fa-map-marker-alt'></i><p>No territories</p></div></td></tr>";return;}
+    body.innerHTML=territories.map(t=>`<tr><td>${esc2(t.state_name||"-")}</td><td><strong>${esc2(t.name)}</strong></td><td><span class="badge bg">${t.kitchen_count||0}</span></td><td>${esc2(t.description||"-")}</td><td style="white-space:nowrap"><button class="btn btn-o btn-sm" onclick="openEditTerr(${t.id},'${esc2(t.name).replace(/'/g,"")}','${esc2(t.description||"").replace(/'/g,"")}',${t.state_id||0})"><i class="fas fa-edit"></i></button> <button class="btn btn-o btn-sm" onclick="delTerritory(${t.id})"><i class="fas fa-trash"></i></button></td></tr>`).join("");
   }catch(e){showErr2("terrErr","Error loading - check server connection");}
 }
 async function addTerritory(){
   const name=document.getElementById("tName").value.trim();if(!name){showErr2("terrErr","Name required");return;}
-  const d=await api(`${API}/admin/territories`,{method:"POST",body:JSON.stringify({name,description:document.getElementById("tDesc").value})});
+  const stId=document.getElementById("tState").value;if(!stId){showErr2("terrErr","Select a state");return;}
+  const d=await api(`${API}/admin/territories`,{method:"POST",body:JSON.stringify({name,state_id:stId,description:document.getElementById("tDesc").value})});
   if(d.error){showErr2("terrErr",d.error);return;}
   showOk("terrOk","Territory created!");closeModal("terrModal");document.getElementById("tName").value="";document.getElementById("tDesc").value="";await loadTerritories();
 }
@@ -1336,8 +1373,8 @@ async function loadKitchens(){
     const data=await api(`${API}/admin/kitchens`);kitchens=data||[];
     const sel=document.getElementById("oKitchen");sel.innerHTML="<option value=''>Select Kitchen</option>";kitchens.forEach(k=>{const o=document.createElement("option");o.value=k.id;o.text=k.name;sel.appendChild(o);});
     const body=document.getElementById("kitBody");
-    if(!kitchens.length){body.innerHTML="<tr><td colspan='4'><div class='empty'><i class='fas fa-store'></i><p>No kitchens</p></div></td></tr>";return;}
-    body.innerHTML=kitchens.map(k=>`<tr><td><strong>${k.name}</strong></td><td>${k.territory_name||"?"}</td><td>${k.capacity||"?"}</td><td>${k.address||"?"}</td><td><button class="btn btn-o btn-sm" onclick="openEditKit(${k.id},'${k.name.replace(/'/g,"")}','${(k.address||"").replace(/'/g,"")}',${k.capacity||100})"><i class="fas fa-edit"></i></button></td></tr>`).join("");
+    if(!kitchens.length){body.innerHTML="<tr><td colspan='6'><div class='empty'><i class='fas fa-store'></i><p>No kitchens</p></div></td></tr>";return;}
+    body.innerHTML=kitchens.map(k=>`<tr><td><strong>${esc2(k.name)}</strong></td><td>${esc2(k.state_name||"-")}</td><td>${esc2(k.territory_name||"-")}</td><td>${k.capacity||"-"}</td><td>${esc2(k.address||"-")}</td><td style="white-space:nowrap"><button class="btn btn-o btn-sm" onclick="openEditKit(${k.id},'${esc2(k.name).replace(/'/g,"")}','${esc2(k.address||"").replace(/'/g,"")}',${k.capacity||100},${k.territory_id||0})"><i class="fas fa-edit"></i></button> <button class="btn btn-o btn-sm" onclick="delKitchen(${k.id})"><i class="fas fa-trash"></i></button></td></tr>`).join("");
   }catch(e){}
 }
 async function addKitchen(){
@@ -1634,6 +1671,36 @@ async function openDelEdit(id,status,dbId,kitchenId){
     sel.innerHTML='<option value="">— Not assigned —</option>'+list.map(b=>`<option value="${b.id}">${b.name}${b.phone?" · "+b.phone:""}</option>`).join("");
     sel.value=dbId?String(dbId):"";
   }catch(e){sel.innerHTML='<option value="">Could not load delivery agents</option>';}
+}
+
+// ===== Mass cancel =====
+function openMassCancel(){
+  const d=document.getElementById("delDate").value||new Date().toISOString().slice(0,10);
+  document.getElementById("mcDate").value=d;document.getElementById("mcReason").value="";document.getElementById("mcErr").style.display="none";
+  document.getElementById("mcTerr").innerHTML="<option value=''>All territories</option>"+territories.map(t=>`<option value="${t.id}">${esc2(t.name)}</option>`).join("");
+  mcFillKitchens();openModal("massCancelModal");mcPreview();
+}
+function mcFillKitchens(){
+  const t=document.getElementById("mcTerr").value;
+  document.getElementById("mcKit").innerHTML="<option value=''>All kitchens</option>"+kitchens.filter(k=>!t||k.territory_id==t).map(k=>`<option value="${k.id}">${esc2(k.name)}</option>`).join("");
+}
+function mcBody(){return{date:document.getElementById("mcDate").value,meal_types:[...document.querySelectorAll(".mcMeal:checked")].map(x=>x.value),territory_id:document.getElementById("mcTerr").value||null,kitchen_id:document.getElementById("mcKit").value||null};}
+async function mcPreview(){
+  const b=mcBody(),box=document.getElementById("mcPrev"),btn=document.getElementById("mcBtn");
+  if(!b.date||!b.meal_types.length){box.textContent="Pick a date and at least one meal.";btn.disabled=true;return;}
+  const d=await api(`${API}/admin/mass-cancel/preview`,{method:"POST",body:JSON.stringify(b)});
+  if(d.error){box.textContent=d.error;btn.disabled=true;return;}
+  btn.disabled=!d.total;
+  box.innerHTML=d.total?`<b>${d.total}</b> pending deliveries for <b>${d.customers}</b> customers will be cancelled (`+Object.entries(d.by_meal).map(([m,n])=>`${m}: ${n}`).join(", ")+`).`:"No pending deliveries match.";
+}
+async function runMassCancel(){
+  const reason=document.getElementById("mcReason").value.trim(),err=document.getElementById("mcErr");
+  if(!reason){err.textContent="Please give a reason";err.style.display="block";return;}
+  if(!confirm("Cancel these deliveries? This cannot be undone."))return;
+  const body={...mcBody(),reason,extend:document.getElementById("mcExtend").checked,notify:document.getElementById("mcNotify").checked};
+  const d=await api(`${API}/admin/mass-cancel`,{method:"POST",body:JSON.stringify(body)});
+  if(d.error){err.textContent=d.error;err.style.display="block";return;}
+  closeModal("massCancelModal");alert(d.message);document.getElementById("delDate").value=body.date;loadDeliveries();
 }
 async function updateDelivery(){
   const id=document.getElementById("delId").value;
@@ -2417,6 +2484,7 @@ async function onMapTerrChange() {
 }
 
 async function loadMapData() {
+  if(window._leaf&&!mapInstance){setTimeout(loadMapData,600);return;}
   if(!mapInstance){ 
     // Map not ready yet — init it first then reload
     if(typeof google !== 'undefined') onGoogleMapsLoaded();
@@ -2435,7 +2503,7 @@ async function loadMapData() {
 }
 
 function plotMapPoints(data) {
-  mapMarkers.forEach(m=>{m._iw?.close();m.setMap(null);});mapMarkers=[];
+  mapMarkers.forEach(m=>{try{m._iw?.close();if(m.setMap)m.setMap(null);else m.remove();}catch(e){}});mapMarkers=[];
   const points=data.points||[];
   document.getElementById('mapCount').textContent=`${points.length} locations shown`;
   if(!points.length)return;
@@ -2456,7 +2524,7 @@ function plotMapPoints(data) {
     legendEl.innerHTML=terrIds.map((t,i)=>`<span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;border-radius:50%;background:${TERR_COLORS[i%TERR_COLORS.length]};display:inline-block;"></span>${t}</span>`).join('');
   }
   }
-  const bounds=new google.maps.LatLngBounds();
+  const bounds=window._leaf?L.latLngBounds([]):new google.maps.LatLngBounds();
   let openIW=null;
   points.forEach(p=>{
     const lat=parseFloat(p.lat||p.lat_1),lng=parseFloat(p.lng||p.lng_1);
@@ -2474,8 +2542,9 @@ function plotMapPoints(data) {
               orderSt==='completed' ? '#2563eb' : '#9ca3af';
     }
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 32 40"><path d="M16 0C7.16 0 0 7.16 0 16c0 12 16 24 16 24S32 28 32 16C32 7.16 24.84 0 16 0z" fill="${color}" stroke="white" stroke-width="2"/><circle cx="16" cy="16" r="6" fill="white"/></svg>`;
-    const icon={url:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg),scaledSize:new google.maps.Size(28,36),anchor:new google.maps.Point(14,36)};
-    const marker=new google.maps.Marker({position:{lat,lng},map:mapInstance,icon,title:p.customer_name||p.name});
+    const marker=window._leaf
+      ?L.marker([lat,lng],{icon:L.divIcon({html:svg,className:'',iconSize:[28,36],iconAnchor:[14,36]}),title:p.customer_name||p.name}).addTo(mapInstance)
+      :new google.maps.Marker({position:{lat,lng},map:mapInstance,icon:{url:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg),scaledSize:new google.maps.Size(28,36),anchor:new google.maps.Point(14,36)},title:p.customer_name||p.name});
     bounds.extend({lat,lng});
     let info='';
     if(data.type==='deliveries'){
@@ -2496,16 +2565,31 @@ function plotMapPoints(data) {
         <a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" style="font-size:11px;color:#3498db;">Open in Maps ↗</a>
       </div>`;
     }
+    if(window._leaf){marker.bindPopup(info);mapMarkers.push(marker);return;}
     const iw=new google.maps.InfoWindow({content:info});
     marker.addListener('click',()=>{if(openIW)openIW.close();iw.open(mapInstance,marker);openIW=iw;});
     marker._iw=iw;mapMarkers.push(marker);
   });
+  if(window._leaf){if(mapMarkers.length)mapInstance.fitBounds(bounds,{padding:[50,50],maxZoom:13});return;}
   if(mapMarkers.length)mapInstance.fitBounds(bounds,{top:60,right:60,bottom:60,left:60});
   // Don't zoom in too close when few markers
   google.maps.event.addListenerOnce(mapInstance,'bounds_changed',()=>{ if(mapInstance.getZoom()>13)mapInstance.setZoom(13); });
 }
 
+// Google Maps failed (billing/key/referrer) -> free OpenStreetMap via Leaflet
+window.gm_authFailure=function(){switchToLeaflet();};
+function switchToLeaflet(){
+  if(window._leaf)return;window._leaf=true;mapInstance=null;
+  const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+  const sc=document.createElement('script');sc.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+  sc.onload=()=>{const el=document.getElementById('customerMap');el.innerHTML='';mapMarkers=[];
+    mapInstance=L.map(el).setView([11.0,76.1],7);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(mapInstance);
+    loadMapData();};
+  document.head.appendChild(sc);
+}
 async function initMap() {
+  if(window._leaf)return;
   if(mapInstance){loadMapData();return;}
   // Get API key from brand config (works on mobile too)
   if(typeof google==='undefined'){
@@ -2515,13 +2599,15 @@ async function initMap() {
       window._mapsKeyLoaded = true;
       const script=document.createElement('script');
       script.src=`https://maps.googleapis.com/maps/api/js?key=${key}&callback=onGoogleMapsLoaded`;
-      script.async=true; script.defer=true;
+      script.async=true; script.defer=true;script.onerror=switchToLeaflet;
       document.head.appendChild(script);
+      setTimeout(()=>{if(!window.google||!window.google.maps)switchToLeaflet();},8000);
     } catch(e) { console.error('Maps init failed',e); }
   } else { onGoogleMapsLoaded(); }
 }
 
 function onGoogleMapsLoaded() {
+  if(window._leaf)return;
   const el=document.getElementById('customerMap');if(!el)return;
   mapInstance=new google.maps.Map(el,{center:{lat:11.0,lng:76.1},zoom:7,mapTypeControl:false,streetViewControl:false,fullscreenControl:true,styles:[{featureType:'poi',elementType:'labels',stylers:[{visibility:'off'}]}]});
   loadMapData();
@@ -2726,7 +2812,8 @@ async function saveEditPlan() {
 }
 
 // TERRITORIES
-function openEditTerr(id,name,desc) {
+function openEditTerr(id,name,desc,stateId) {
+  if(stateId)document.getElementById('editTerrState').value=String(stateId);
   document.getElementById('editTerrId').value=id;
   document.getElementById('editTerrName').value=name;
   document.getElementById('editTerrDesc').value=desc;
@@ -2734,13 +2821,14 @@ function openEditTerr(id,name,desc) {
 }
 async function saveEditTerr() {
   const id=document.getElementById('editTerrId').value;
-  const d=await api(`${API}/admin/territories/${id}`,{method:'PUT',body:JSON.stringify({name:document.getElementById('editTerrName').value,description:document.getElementById('editTerrDesc').value})});
+  const d=await api(`${API}/admin/territories/${id}`,{method:'PUT',body:JSON.stringify({state_id:document.getElementById('editTerrState').value||null,name:document.getElementById('editTerrName').value,description:document.getElementById('editTerrDesc').value})});
   if(d.error){showErr2('terrErr',d.error);return;}
   showOk('terrOk','✅ Territory updated!');closeModal('editTerrModal');await loadTerritories();
 }
 
 // KITCHENS
-function openEditKit(id,name,addr,cap) {
+function openEditKit(id,name,addr,cap,terrId) {
+  if(terrId)document.getElementById('editKitTerr').value=String(terrId);
   document.getElementById('editKitId').value=id;
   document.getElementById('editKitName').value=name;
   document.getElementById('editKitAddr').value=addr;
@@ -2749,7 +2837,7 @@ function openEditKit(id,name,addr,cap) {
 }
 async function saveEditKit() {
   const id=document.getElementById('editKitId').value;
-  const body={name:document.getElementById('editKitName').value,address:document.getElementById('editKitAddr').value,capacity:document.getElementById('editKitCap').value,status:document.getElementById('editKitStatus').value};
+  const body={territory_id:document.getElementById('editKitTerr').value||null,name:document.getElementById('editKitName').value,address:document.getElementById('editKitAddr').value,capacity:document.getElementById('editKitCap').value,status:document.getElementById('editKitStatus').value};
   const d=await api(`${API}/admin/kitchens/${id}`,{method:'PUT',body:JSON.stringify(body)});
   if(d.error){showErr2('kitErr',d.error);return;}
   showOk('kitOk','✅ Kitchen updated!');closeModal('editKitModal');await loadKitchens();
@@ -3265,9 +3353,39 @@ function openDetailEditModal() {
   <div class="modal-hd"><span class="modal-title">Edit Territory</span><button class="modal-close" onclick="closeModal('editTerrModal')">&times;</button></div>
   <div class="modal-body">
     <input type="hidden" id="editTerrId">
+    <div class="fg"><label class="fl">State *</label><select class="fc" id="editTerrState"></select></div>
     <div class="fg"><label class="fl">Name *</label><input type="text" class="fc" id="editTerrName"></div>
     <div class="fg"><label class="fl">Description</label><textarea class="fc" id="editTerrDesc"></textarea></div>
     <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="saveEditTerr()">Save Changes</button>
+  </div>
+</div></div>
+
+
+<div class="modal-bg" id="stateModal"><div class="modal-box" style="max-width:380px;">
+  <div class="modal-hd"><span class="modal-title" id="stateTitle">Add State</span><button class="modal-close" onclick="closeModal('stateModal')">&times;</button></div>
+  <div class="modal-body">
+    <input type="hidden" id="stateId">
+    <div class="fg"><label class="fl">State name *</label><input type="text" class="fc" id="stateName" placeholder="e.g. Kerala"></div>
+    <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="saveState()">Save</button>
+  </div>
+</div></div>
+
+<div class="modal-bg" id="massCancelModal"><div class="modal-box">
+  <div class="modal-hd"><span class="modal-title">Cancel deliveries for a day</span><button class="modal-close" onclick="closeModal('massCancelModal')">&times;</button></div>
+  <div class="modal-body">
+    <div class="alert ae" id="mcErr"></div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Date *</label><input type="date" class="fc" id="mcDate" onchange="mcPreview()"></div>
+      <div class="fg"><label class="fl">Meals</label><div class="mc-checks"><label><input type="checkbox" class="mcMeal" value="breakfast" checked onchange="mcPreview()"> Breakfast</label><label><input type="checkbox" class="mcMeal" value="lunch" checked onchange="mcPreview()"> Lunch</label><label><input type="checkbox" class="mcMeal" value="dinner" checked onchange="mcPreview()"> Dinner</label></div></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Territory (optional)</label><select class="fc" id="mcTerr" onchange="mcFillKitchens();mcPreview()"><option value="">All territories</option></select></div>
+      <div class="fg"><label class="fl">Kitchen (optional)</label><select class="fc" id="mcKit" onchange="mcPreview()"><option value="">All kitchens</option></select></div>
+    </div>
+    <div class="fg"><label class="fl">Reason * (customers will see this)</label><input type="text" class="fc" id="mcReason" placeholder="e.g. Onam holiday / heavy rain"></div>
+    <div class="mc-checks" style="margin-bottom:12px;"><label><input type="checkbox" id="mcExtend" checked> Extend every affected plan by 1 working day (customers lose no meal)</label><label><input type="checkbox" id="mcNotify" checked> Send an in-app notification to customers</label></div>
+    <div class="mc-preview" id="mcPrev">Pick a date to see how many deliveries will be cancelled.</div>
+    <button class="btn btn-red" id="mcBtn" style="width:100%;justify-content:center;margin-top:12px;" onclick="runMassCancel()"><i class="fas fa-ban"></i> Cancel these deliveries</button>
   </div>
 </div></div>
 
@@ -3277,6 +3395,7 @@ function openDetailEditModal() {
   <div class="modal-body">
     <input type="hidden" id="editKitId">
     <div class="fg"><label class="fl">Name *</label><input type="text" class="fc" id="editKitName"></div>
+    <div class="fg"><label class="fl">Territory *</label><select class="fc" id="editKitTerr"></select></div>
     <div class="fg"><label class="fl">Address</label><input type="text" class="fc" id="editKitAddr"></div>
     <div class="fg"><label class="fl">Capacity</label><input type="number" class="fc" id="editKitCap"></div>
     <div class="fg"><label class="fl">Status</label>

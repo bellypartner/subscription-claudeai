@@ -102,10 +102,16 @@ async function initDB() {
         mrp DECIMAL(10,2), image_base64 TEXT,
         status TEXT DEFAULT 'active', created_at TIMESTAMPTZ DEFAULT NOW()
     )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS states (
+        id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, status TEXT DEFAULT 'active', created_at TIMESTAMPTZ DEFAULT NOW()
+    )`);
     await db.query(`CREATE TABLE IF NOT EXISTS territories (
         id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT,
         status TEXT DEFAULT 'active', created_at TIMESTAMPTZ DEFAULT NOW()
     )`);
+    await db.query(`ALTER TABLE territories ADD COLUMN IF NOT EXISTS state_id INTEGER REFERENCES states(id)`);
+    await db.query(`INSERT INTO states (name) VALUES ('Kerala') ON CONFLICT (name) DO NOTHING`);
+    await db.query(`UPDATE territories SET state_id=(SELECT id FROM states WHERE name='Kerala') WHERE state_id IS NULL`);
     await db.query(`CREATE TABLE IF NOT EXISTS kitchens (
         id SERIAL PRIMARY KEY, name TEXT NOT NULL,
         territory_id INTEGER NOT NULL REFERENCES territories(id),
@@ -487,7 +493,7 @@ async function loadScope(req) {
              territory_id: u.territory_id ? parseInt(u.territory_id) : null };
 }
 // Territory-manager may read these global lists but never change them
-const TM_READONLY = /^\/(categories|meal-items|plan-menus?|subscription-plans|territories|kitchens|brand-settings|settings|resync-schedules|reset-password|fix-coordinates)(\/|$)/;
+const TM_READONLY = /^\/(categories|meal-items|plan-menus?|subscription-plans|states|territories|kitchens|brand-settings|settings|resync-schedules|reset-password|fix-coordinates)(\/|$)/;
 async function tmOwns(kind, id, tp) {
     id = parseInt(id); if (!id) return false;
     let r;
@@ -1179,9 +1185,43 @@ app.delete('/api/admin/meal-items/:id', verifyToken, async (req, res) => {
 });
 
 // ==================== ADMIN TERRITORIES ====================
+app.get('/api/admin/states', verifyToken, async (req, res) => {
+    try {
+        res.json(await db.all(`SELECT s.*, (SELECT COUNT(*)::int FROM territories t WHERE t.state_id=s.id AND t.status='active') as territory_count
+            FROM states s WHERE s.status='active' ORDER BY s.name`));
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/states', verifyToken, async (req, res) => {
+    try {
+        const name = (req.body.name || '').trim();
+        if (!name) return res.status(400).json({ error: 'Name required' });
+        const r = await db.one(`INSERT INTO states (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET status='active' RETURNING id`, [name]);
+        res.status(201).json({ message: 'Created', stateId: r.id });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.put('/api/admin/states/:id', verifyToken, async (req, res) => {
+    try {
+        const name = (req.body.name || '').trim();
+        if (!name) return res.status(400).json({ error: 'Name required' });
+        await db.query(`UPDATE states SET name=$1 WHERE id=$2`, [name, req.params.id]);
+        res.json({ message: 'Updated' });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.delete('/api/admin/states/:id', verifyToken, async (req, res) => {
+    try {
+        const n = await db.one(`SELECT COUNT(*)::int n FROM territories WHERE state_id=$1 AND status='active'`, [req.params.id]);
+        if (n.n > 0) return res.status(400).json({ error: `Move or delete its ${n.n} territor${n.n>1?'ies':'y'} first` });
+        await db.query(`UPDATE territories SET state_id=NULL WHERE state_id=$1`, [req.params.id]);
+        await db.query(`DELETE FROM states WHERE id=$1`, [req.params.id]);
+        res.json({ message: 'Deleted' });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+
 app.get('/api/admin/territories', verifyToken, async (req, res) => {
     try {
-        const tr = await db.all(`SELECT * FROM territories WHERE status='active' ORDER BY name`);
+        const tr = await db.all(`SELECT t.*, s.name as state_name,
+            (SELECT COUNT(*)::int FROM kitchens k WHERE k.territory_id=t.id AND k.status='active') as kitchen_count
+            FROM territories t LEFT JOIN states s ON t.state_id=s.id WHERE t.status='active' ORDER BY s.name NULLS LAST, t.name`);
         const tpt = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
         res.json(tpt ? tr.filter(t => t.id == tpt) : tr);
     }
@@ -1189,10 +1229,22 @@ app.get('/api/admin/territories', verifyToken, async (req, res) => {
 });
 app.post('/api/admin/territories', verifyToken, async (req, res) => {
     try {
-        const { name, description } = req.body;
+        const { name, description, state_id } = req.body;
         if (!name) return res.status(400).json({ error: 'Name required' });
-        const r = await db.one(`INSERT INTO territories (name,description) VALUES ($1,$2) RETURNING id`, [name, description || '']);
+        if (!state_id) return res.status(400).json({ error: 'State required' });
+        const r = await db.one(`INSERT INTO territories (name,description,state_id) VALUES ($1,$2,$3) RETURNING id`, [name, description || '', parseInt(state_id)]);
         res.status(201).json({ message: 'Created', territoryId: r.id });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.delete('/api/admin/territories/:id', verifyToken, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        const k = await db.one(`SELECT COUNT(*)::int n FROM kitchens WHERE territory_id=$1 AND status='active'`, [id]);
+        if (k.n > 0) return res.status(400).json({ error: `Delete or move its ${k.n} kitchen${k.n>1?'s':''} first` });
+        const c = await db.one(`SELECT COUNT(*)::int n FROM customers WHERE territory_id=$1 AND status='active'`, [id]).catch(() => ({ n: 0 }));
+        if (c.n > 0) return res.status(400).json({ error: `${c.n} active customer(s) still belong to this territory` });
+        try { await db.query(`DELETE FROM kitchens WHERE territory_id=$1 AND status<>'active'`, [id]); await db.query(`DELETE FROM territories WHERE id=$1`, [id]); res.json({ message: 'Deleted' }); }
+        catch (e) { if (e.code === '23503') { await db.query(`UPDATE territories SET status='inactive', name=name||' (removed '||id||')' WHERE id=$1`, [id]); return res.json({ message: 'Removed (history kept)' }); } throw e; }
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -1201,8 +1253,8 @@ app.get('/api/admin/kitchens', verifyToken, async (req, res) => {
     try {
         const territory_id = req.query.territory_id;
         const query = territory_id
-            ? `SELECT k.*,t.name as territory_name FROM kitchens k LEFT JOIN territories t ON k.territory_id=t.id WHERE k.status='active' AND k.territory_id=$1 ORDER BY k.name`
-            : `SELECT k.*,t.name as territory_name FROM kitchens k LEFT JOIN territories t ON k.territory_id=t.id WHERE k.status='active' ORDER BY k.name`;
+            ? `SELECT k.*,t.name as territory_name,t.state_id,st.name as state_name FROM kitchens k LEFT JOIN territories t ON k.territory_id=t.id LEFT JOIN states st ON t.state_id=st.id WHERE k.status='active' AND k.territory_id=$1 ORDER BY k.name`
+            : `SELECT k.*,t.name as territory_name,t.state_id,st.name as state_name FROM kitchens k LEFT JOIN territories t ON k.territory_id=t.id LEFT JOIN states st ON t.state_id=st.id WHERE k.status='active' ORDER BY st.name NULLS LAST,t.name,k.name`;
         const kr = await db.all(query, territory_id ? [territory_id] : []);
         const tpk = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
         res.json(tpk ? kr.filter(k => k.territory_id == tpk) : kr);
@@ -2521,18 +2573,32 @@ app.put('/api/admin/meal-items/:id', verifyToken, async (req, res) => {
 
 app.put('/api/admin/territories/:id', verifyToken, async (req, res) => {
     try {
-        const { name, description } = req.body;
-        await db.query(`UPDATE territories SET name=COALESCE($1,name),description=COALESCE($2,description) WHERE id=$3`, [name||null, description||null, req.params.id]);
+        const { name, description, state_id } = req.body;
+        await db.query(`UPDATE territories SET name=COALESCE($1,name),description=COALESCE($2,description),state_id=COALESCE($3,state_id) WHERE id=$4`, [name||null, description||null, state_id ? parseInt(state_id) : null, req.params.id]);
         res.json({ message: 'Updated' });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
 app.put('/api/admin/kitchens/:id', verifyToken, async (req, res) => {
     try {
-        const { name, address, capacity, status } = req.body;
-        await db.query(`UPDATE kitchens SET name=COALESCE($1,name),address=COALESCE($2,address),capacity=COALESCE($3,capacity),status=COALESCE($4,status) WHERE id=$5`,
-            [name||null, address||null, capacity||null, status||null, req.params.id]);
+        const { name, address, capacity, status, territory_id } = req.body;
+        await db.query(`UPDATE kitchens SET name=COALESCE($1,name),address=COALESCE($2,address),capacity=COALESCE($3,capacity),status=COALESCE($4,status),territory_id=COALESCE($5,territory_id) WHERE id=$6`,
+            [name||null, address||null, capacity||null, status||null, territory_id ? parseInt(territory_id) : null, req.params.id]);
+        if (territory_id) await db.query(`UPDATE delivery_boys SET territory_id=$1 WHERE kitchen_id=$2`, [parseInt(territory_id), req.params.id]);
         res.json({ message: 'Updated' });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.delete('/api/admin/kitchens/:id', verifyToken, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        const b = await db.one(`SELECT COUNT(*)::int n FROM delivery_boys WHERE kitchen_id=$1 AND status='active'`, [id]);
+        if (b.n > 0) return res.status(400).json({ error: `Reassign or remove its ${b.n} delivery boy${b.n>1?'s':''} first` });
+        const u = await db.one(`SELECT COUNT(*)::int n FROM users WHERE kitchen_id=$1 AND status<>'inactive'`, [id]).catch(() => ({ n: 0 }));
+        if (u.n > 0) return res.status(400).json({ error: `${u.n} kitchen user(s) are assigned to it - unassign them first` });
+        const p = await db.one(`SELECT COUNT(*)::int n FROM deliveries WHERE kitchen_id=$1 AND status='pending'`, [id]);
+        if (p.n > 0) return res.status(400).json({ error: `${p.n} pending deliveries still use this kitchen` });
+        try { await db.query(`DELETE FROM delivery_boys WHERE kitchen_id=$1`, [id]); await db.query(`DELETE FROM kitchens WHERE id=$1`, [id]); res.json({ message: 'Deleted' }); }
+        catch (e) { if (e.code === '23503') { await db.query(`UPDATE kitchens SET status='inactive' WHERE id=$1`, [id]); return res.json({ message: 'Removed (history kept)' }); } throw e; }
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -2637,6 +2703,64 @@ app.post('/api/admin/deliveries/:id/skip', verifyToken, async (req, res) => {
 );
         }
         res.json({ message: 'Delivery skipped, subscription extended 1 day' });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+
+// ---- Mass cancel (holiday / emergency): all pending deliveries on a date, optional scope ----
+async function massCancelSelect(req) {
+    const { date, meal_types, territory_id, kitchen_id } = req.body;
+    if (!date) throw new Error('Date required');
+    const params = [date]; let where = `d.delivery_date=$1 AND d.status='pending' AND d.is_sunday_skip=0`;
+    const tp = req.scope?.role === 'territory_manager' ? req.scope.territory_id : territory_id;
+    if (tp) { params.push(parseInt(tp)); where += ` AND COALESCE(k.territory_id,c.territory_id)=$${params.length}`; }
+    if (kitchen_id) { params.push(parseInt(kitchen_id)); where += ` AND d.kitchen_id=$${params.length}`; }
+    if (Array.isArray(meal_types) && meal_types.length) { params.push(meal_types); where += ` AND d.meal_type=ANY($${params.length})`; }
+    return db.all(`SELECT d.* FROM deliveries d LEFT JOIN kitchens k ON d.kitchen_id=k.id LEFT JOIN customers c ON d.customer_id=c.id WHERE ${where}`, params);
+}
+app.post('/api/admin/mass-cancel/preview', verifyToken, async (req, res) => {
+    try {
+        const rows = await massCancelSelect(req);
+        const by = {}; rows.forEach(r => by[r.meal_type] = (by[r.meal_type] || 0) + 1);
+        res.json({ total: rows.length, customers: new Set(rows.map(r => r.customer_id)).size, by_meal: by });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/admin/mass-cancel', verifyToken, async (req, res) => {
+    try {
+        const { date, reason, extend, notify } = req.body;
+        if (!reason || !String(reason).trim()) return res.status(400).json({ error: 'Reason required' });
+        const rows = await massCancelSelect(req);
+        if (!rows.length) return res.json({ message: 'No pending deliveries matched', cancelled: 0 });
+        const why = String(reason).trim();
+        const orders = {};
+        for (const d of rows) {
+            await db.query(`UPDATE deliveries SET status='skipped',skipped_reason=$1 WHERE id=$2 AND status='pending'`, ['Cancelled: ' + why, d.id]);
+            await db.query(`INSERT INTO meal_skip_log (delivery_id,customer_id,reason) VALUES ($1,$2,$3)`, [d.id, d.customer_id, 'Cancelled: ' + why]).catch(() => {});
+            (orders[d.order_id] = orders[d.order_id] || []).push(d);
+        }
+        let extended = 0;
+        if (extend !== false) {
+            for (const oid of Object.keys(orders)) {
+                const order = await db.one(`SELECT * FROM orders WHERE id=$1`, [oid]);
+                if (!order || ['cancelled','completed'].includes(order.order_status)) continue;
+                const ne = nextWorkDay(toDS(order.end_date));
+                await db.query(`UPDATE orders SET end_date=$1,extended_days=COALESCE(extended_days,0)+1 WHERE id=$2`, [ne, order.id]);
+                for (const d of orders[oid]) {
+                    const x = await resolveForOrder(order, d.meal_type, ne).catch(() => ({ slot_number: d.slot_number, meal_item_id: d.meal_item_id }));
+                    await db.query(`INSERT INTO deliveries (order_id,customer_id,kitchen_id,delivery_date,meal_type,slot_number,meal_item_id,is_veg_customer,status,is_sunday_skip,delivery_boy_id)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',0,$9)`,
+                        [d.order_id, d.customer_id, d.kitchen_id, ne, d.meal_type, x.slot_number, x.meal_item_id, d.is_veg_customer, d.delivery_boy_id || null]);
+                    extended++;
+                }
+            }
+        }
+        if (notify !== false) {
+            const seen = new Set();
+            for (const d of rows) {
+                if (seen.has(d.customer_id)) continue; seen.add(d.customer_id);
+                await notifyCustomer(d.customer_id, 'Delivery cancelled', `Deliveries on ${date} are cancelled: ${why}.` + (extend !== false ? ' Your plan has been extended so you do not lose any meal.' : ''), 'cancelled');
+            }
+        }
+        res.json({ message: `Cancelled ${rows.length} deliveries for ${new Set(rows.map(r => r.customer_id)).size} customers` + (extend !== false ? ` - plans extended by 1 working day` : ''), cancelled: rows.length, extended });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 

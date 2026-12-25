@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 /* ============================================================
    MealBox shared theme — Black + Fluorescent Green, glass surfaces
    Loaded AFTER each page's own <style>, so it overrides variables.
@@ -240,3 +241,77 @@ td,th{font-size:14px;}
 .btn-deliver,.btn-pick{font-size:13px !important;letter-spacing:-.1px;}
 :root[data-theme="light"] .progress-banner *{color:var(--dk) !important;}
 [class*="done"],[class*="Done"]{opacity:1 !important;}
+
+/* mass cancel + hierarchy */
+.btn-red{background:var(--rl) !important;color:var(--red) !important;border:1.5px solid rgba(255,90,106,.45) !important;font-weight:700;}
+.btn-red:hover:not(:disabled){background:var(--red) !important;color:#fff !important;}
+.btn-red:disabled{opacity:.45;cursor:not-allowed;}
+.mc-checks{display:flex;flex-wrap:wrap;gap:6px 16px;}
+.mc-checks label{display:flex;align-items:center;gap:7px;font-weight:500;color:var(--dk);font-size:14px;}
+.mc-checks input{width:auto !important;min-height:0;}
+.mc-preview{padding:12px 14px;border-radius:12px;background:var(--fill);border:1px dashed var(--border);font-size:14px;color:var(--mid);}
+.hier-note{padding:14px 18px;margin-bottom:14px;font-size:14px;color:var(--mid);}
+
+
+/* ================= v2 polish ================= */
+:root{--r-lg:18px;--r-md:12px;}
+body,button,input,select,textarea{font-family:"Plus Jakarta Sans","DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;}
+h1,h2,h3,.sec-title,.modal-title,.card-title,.tb-name,.pgTitle,#pgTitle{letter-spacing:-.01em;font-weight:800;}
+#pgTitle{font-size:20px;}
+.content{padding:30px 32px;}
+@media(max-width:768px){.content{padding:18px 14px;}}
+.sec-hd{margin-bottom:18px;gap:12px;flex-wrap:wrap;}
+.sec-title{font-size:20px;}
+
+/* surfaces */
+.card,.stat-card,.summary-card,.stat-box,.lcard{
+  border-radius:var(--r-lg) !important;
+  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.04)) !important;
+}
+:root[data-theme="light"] .card,:root[data-theme="light"] .stat-card,:root[data-theme="light"] .summary-card,:root[data-theme="light"] .stat-box,:root[data-theme="light"] .lcard{
+  background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.78)) !important;
+}
+/* cards that hold bare content (no table/header) get breathing room */
+.card:not(:has(.tbl-wrap,.card-hd,.card-body,table)){padding:20px 22px;}
+.card-hd{padding:16px 22px;} .card-body{padding:22px;}
+td,th{padding:14px 16px !important;}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;}
+tr:last-child td{border-bottom:none !important;}
+
+/* forms */
+.fg{margin-bottom:18px;}
+.fl{display:block;margin-bottom:7px;}
+.fc,input.fc,select.fc,textarea.fc{padding:12px 14px !important;border-radius:var(--r-md) !important;min-height:46px;}
+textarea.fc{min-height:96px;}
+.frow{gap:16px;}
+.modal-body{padding:24px 28px 30px !important;}
+.modal-hd{padding:20px 28px !important;}
+.modal-box{border-radius:22px !important;}
+
+/* buttons */
+.btn{border-radius:12px;padding:10px 18px;font-weight:700;transition:transform .15s,box-shadow .15s,background .15s;}
+.btn:hover{transform:translateY(-1px);}
+.btn:active{transform:translateY(0) scale(.98);}
+.btn-sm{padding:8px 12px;min-height:36px;}
+.btn-g,.btn-p,.lbtn,.fbtn,.save-btn{background:linear-gradient(135deg,#5bff3a,#2fe40f) !important;}
+:root[data-theme="light"] .btn-g,:root[data-theme="light"] .btn-p,:root[data-theme="light"] .lbtn,:root[data-theme="light"] .fbtn,:root[data-theme="light"] .save-btn{background:linear-gradient(135deg,#1db954,#12873f) !important;}
+.btn-o{border-radius:12px;}
+
+/* sidebar: always a dark, branded rail */
+.sidebar{background:linear-gradient(180deg,#17251d 0%,#0d1511 100%) !important;border-right:1px solid rgba(255,255,255,.08) !important;}
+.sidebar .sb-brand-txt,.sidebar .sb-uname{color:#f5f9f5 !important;}
+.sidebar .sb-brand-txt span,.sidebar .sb-urole,.sidebar .sb-sec{color:#9fb2a4 !important;}
+.sidebar .sb-item{color:#d3dfd5 !important;padding:11px 12px;border-radius:12px;}
+.sidebar .sb-item:hover{background:rgba(255,255,255,.08) !important;color:#fff !important;}
+.sidebar .sb-item.active{background:rgba(57,255,20,.16) !important;color:#58ff3a !important;box-shadow:inset 3px 0 0 #39ff14 !important;}
+.sidebar .sb-brand{border-bottom-color:rgba(255,255,255,.08) !important;}
+.sidebar .sb-brand-ico{background:#0b120e !important;border:1px solid rgba(57,255,20,.35);box-shadow:0 0 14px rgba(57,255,20,.25);}
+.sidebar .sb-av{background:#39ff14 !important;color:#04140a !important;}
+
+/* logos must never vanish on white */
+:root[data-theme="light"] .lbrand-ico img,:root[data-theme="light"] .sb-brand-ico img,:root[data-theme="light"] .hdr-brand img,:root[data-theme="light"] #brandLogoPreview img,:root[data-theme="light"] .lbrand img,:root[data-theme="light"] img[src*="logo"]{background:#0d1511;border-radius:12px;padding:5px;}
+.lbrand-ico,.hdr-brand img{box-shadow:0 0 0 1px rgba(57,255,20,.25);}
+
+/* dashboard numbers */
+.stat-val,.stat-num,.sc-val,.pb-num{font-weight:800;letter-spacing:-.02em;}
+.badge{border-radius:999px;padding:4px 11px;font-weight:700;}
