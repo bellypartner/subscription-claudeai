@@ -1409,7 +1409,7 @@ async function loadPlans(){
     body.innerHTML=plans.map(p=>{
     const editBtn=`<button class="btn btn-o btn-sm" onclick="openEditPlan(${p.id},'${p.name.replace(/'/g,"")}',${p.price},${p.num_deliveries})"><i class="fas fa-edit"></i></button>`;
     const days=(p.delivery_days||"1,2,3,4,5,6").split(",").map(n=>["","M","T","W","Th","F","Sa"][parseInt(n)]||"?").join(" ");
-    return`<tr><td><strong>${p.name}</strong></td><td>${p.duration_days}d</td><td>${p.num_deliveries}</td><td>${dietLabel(p.diet_type)}</td><td>${p.meal_types||"?"}</td><td style="font-size:12px;font-weight:600;color:var(--blue)">${days}</td><td><strong>Rs ${p.price}</strong></td><td>${p.plan_menu_id?"<span class='badge bg'>Attached</span>":"<span class='badge bgr'>None</span>"}</td><td><button class="btn btn-r btn-sm" onclick="deletePlan(${p.id})"><i class="fas fa-trash"></i></button></td></tr>`;
+    return`<tr><td><strong>${p.name}</strong></td><td>${p.duration_days}d</td><td>${p.num_deliveries}</td><td>${dietLabel(p.diet_type)}</td><td>${p.meal_types||"?"}</td><td style="font-size:12px;font-weight:600;color:var(--blue)">${days}</td><td><strong>Rs ${p.price}</strong></td><td>${(p.plan_menu_id||p.breakfast_menu_id||p.dinner_menu_id)?"<span class='badge bg'>Attached</span>":"<span class='badge br'>No menu</span>"}</td><td style="white-space:nowrap">${editBtn} <button class="btn btn-r btn-sm" onclick="deletePlan(${p.id})"><i class="fas fa-trash"></i></button></td></tr>`;
   }).join("");
     await loadSavedMenusForPlan();
   }catch(e){}
@@ -2359,8 +2359,8 @@ async function saveBrandSettings() {
 
 
 // ===== T&C + RESYNC =====
-async function resyncSchedules(){
-  if(!confirm('Recompute menu items for all upcoming deliveries?'))return;
+async function resyncSchedules(skipConfirm){
+  if(skipConfirm!==true&&!confirm('Recompute menu items for all upcoming deliveries?'))return;
   const d=await api(`${API}/admin/resync-schedules`,{method:'POST'});
   if(d.error){showErr2('settErr',d.error);return;}
   showOk('settOk','✅ '+d.message);if(/STILL NO MENU/.test(d.message))alert(d.message);
@@ -2817,18 +2817,23 @@ async function saveEditCust() {
 
 // PLANS
 function openEditPlan(id,name,price,deliveries) {
+  const p=(typeof plans!=="undefined"?plans:[]).find(x=>x.id==id)||{};
+  const opts='<option value="">None</option>'+(savedMenus||[]).map(m=>`<option value="${m.id}">${m.name}</option>`).join('');
+  [["editPlanLunchMenu",p.plan_menu_id],["editPlanBfMenu",p.breakfast_menu_id],["editPlanDinMenu",p.dinner_menu_id]].forEach(([el,v])=>{const e=document.getElementById(el);e.innerHTML=opts;e.value=v?String(v):"";});
   document.getElementById('editPlanId').value=id;
   document.getElementById('editPlanName').value=name;
   document.getElementById('editPlanPrice').value=price;
   document.getElementById('editPlanDel').value=deliveries;
+  if(p.status)document.getElementById('editPlanStatus').value=p.status;
   openModal('editPlanModal');
 }
 async function saveEditPlan() {
   const id=document.getElementById('editPlanId').value;
-  const body={name:document.getElementById('editPlanName').value,price:document.getElementById('editPlanPrice').value,num_deliveries:document.getElementById('editPlanDel').value,status:document.getElementById('editPlanStatus').value};
+  const body={name:document.getElementById('editPlanName').value,price:document.getElementById('editPlanPrice').value,num_deliveries:document.getElementById('editPlanDel').value,status:document.getElementById('editPlanStatus').value,plan_menu_id:document.getElementById('editPlanLunchMenu').value,breakfast_menu_id:document.getElementById('editPlanBfMenu').value,dinner_menu_id:document.getElementById('editPlanDinMenu').value};
   const d=await api(`${API}/admin/subscription-plans/${id}`,{method:'PUT',body:JSON.stringify(body)});
   if(d.error){showErr2('planErr',d.error);return;}
   showOk('planOk','✅ Plan updated!');closeModal('editPlanModal');await loadPlans();
+  if(confirm('Menus changed? Re-sync all upcoming deliveries now so customers see the new items?'))await resyncSchedules(true);
 }
 
 // TERRITORIES
@@ -3358,6 +3363,9 @@ function openDetailEditModal() {
       <div class="fg"><label class="fl">Price (Rs)</label><input type="number" class="fc" id="editPlanPrice"></div>
       <div class="fg"><label class="fl">Deliveries</label><input type="number" class="fc" id="editPlanDel"></div>
     </div>
+    <div class="fg"><label class="fl">\u2600\ufe0f Lunch Menu</label><select class="fc" id="editPlanLunchMenu"></select></div>
+    <div class="fg"><label class="fl">\ud83c\udf05 Breakfast Menu</label><select class="fc" id="editPlanBfMenu"></select></div>
+    <div class="fg"><label class="fl">\ud83c\udf19 Dinner Menu <span style="color:var(--muted);font-size:12px;">(only if dinner uses its own menu)</span></label><select class="fc" id="editPlanDinMenu"></select></div>
     <div class="fg"><label class="fl">Status</label>
       <select class="fc" id="editPlanStatus">
         <option value="active">Active</option>

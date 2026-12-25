@@ -2618,9 +2618,14 @@ app.delete('/api/admin/kitchens/:id', verifyToken, async (req, res) => {
 
 app.put('/api/admin/subscription-plans/:id', verifyToken, async (req, res) => {
     try {
-        const { name, price, num_deliveries, status, plan_menu_id, diet_type, meal_types, delivery_days } = req.body;
-        await db.query(`UPDATE subscription_plans SET name=COALESCE($1,name),price=COALESCE($2,price),num_deliveries=COALESCE($3,num_deliveries),status=COALESCE($4,status),plan_menu_id=COALESCE($5,plan_menu_id),diet_type=COALESCE($6,diet_type) WHERE id=$7`,
-            [name||null, price||null, num_deliveries||null, status||null, plan_menu_id||null, diet_type||null, req.params.id]);
+        const b = req.body;
+        const has = k => Object.prototype.hasOwnProperty.call(b, k);
+        const toId = v => (v === '' || v === null || v === undefined) ? null : parseInt(v);
+        await db.query(`UPDATE subscription_plans SET name=COALESCE($1,name),price=COALESCE($2,price),num_deliveries=COALESCE($3,num_deliveries),status=COALESCE($4,status),diet_type=COALESCE($5,diet_type),meal_types=COALESCE($6,meal_types) WHERE id=$7`,
+            [b.name||null, b.price||null, b.num_deliveries||null, b.status||null, b.diet_type||null, b.meal_types||null, req.params.id]);
+        for (const k of ['plan_menu_id','breakfast_menu_id','dinner_menu_id']) {
+            if (has(k)) await db.query(`UPDATE subscription_plans SET ${k}=$1 WHERE id=$2`, [toId(b[k]), req.params.id]);
+        }
         res.json({ message: 'Updated' });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
