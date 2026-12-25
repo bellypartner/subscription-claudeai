@@ -1818,8 +1818,9 @@ app.get('/api/admin/deliveries', verifyToken, async (req, res) => {
         res.json(await db.all(`
             SELECT d.*,c.name as customer_name,c.phone as customer_phone,c.address as customer_address,
                 c.diet_preference,k.name as kitchen_name,
-                mi.name as meal_item_name,mc.name as category_name
+                mi.name as meal_item_name,mc.name as category_name,dbx.name as rider_name
             FROM deliveries d
+            LEFT JOIN delivery_boys dbx ON d.delivery_boy_id=dbx.id
             LEFT JOIN customers c ON d.customer_id=c.id
             LEFT JOIN kitchens k ON d.kitchen_id=k.id
             LEFT JOIN meal_items mi ON d.meal_item_id=mi.id
@@ -1832,10 +1833,16 @@ app.get('/api/admin/deliveries', verifyToken, async (req, res) => {
 });
 app.put('/api/admin/deliveries/:id/status', verifyToken, async (req, res) => {
     try {
-        const { status, delivery_agent, notes } = req.body;
+        const { status, delivery_agent, notes, delivery_boy_id } = req.body;
         const da = status === 'delivered' ? new Date().toISOString() : null;
-        await db.query(`UPDATE deliveries SET status=$1,delivery_agent=COALESCE($2,delivery_agent),notes=COALESCE($3,notes),delivered_at=COALESCE($4,delivered_at) WHERE id=$5`,
-            [status, delivery_agent || null, notes || null, da, req.params.id]);
+        let agent = delivery_agent || null, dbid = null;
+        if (delivery_boy_id) {
+            const b = await db.one(`SELECT id,name FROM delivery_boys WHERE id=$1`, [parseInt(delivery_boy_id)]);
+            if (!b) return res.status(400).json({ error: 'Delivery boy not found' });
+            dbid = b.id; agent = b.name;
+        }
+        await db.query(`UPDATE deliveries SET status=$1,delivery_agent=COALESCE($2,delivery_agent),delivery_boy_id=COALESCE($3,delivery_boy_id),notes=COALESCE($4,notes),delivered_at=COALESCE($5,delivered_at) WHERE id=$6`,
+            [status, agent, dbid, notes || null, da, req.params.id]);
         res.json({ message: 'Updated' });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });

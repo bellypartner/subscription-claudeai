@@ -182,7 +182,7 @@ select[multiple].fc{height:120px;}
 .cat-order-item .cat-day-assign{font-size:10.5px;color:var(--muted);margin-left:auto;}
 .cat-order-item .cat-remove{background:none;border:none;cursor:pointer;color:var(--muted);font-size:13px;padding:0 2px;}
 </style>
-<meta name="theme-color" content="#050705">
+<meta name="theme-color" content="#121816">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -191,6 +191,7 @@ select[multiple].fc{height:120px;}
 <link rel="icon" type="image/png" href="/icons/admin-192.png">
 <link rel="apple-touch-icon" href="/icons/admin-maskable-180.png">
 <link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
 </head>
 <body>
 <div id="loginPage">
@@ -449,7 +450,7 @@ select[multiple].fc{height:120px;}
           </select>
           <button class="btn btn-o btn-sm" onclick="document.getElementById('delDate').value='';loadDeliveries()">Clear</button>
         </div>
-        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Customer</th><th>Meal</th><th>Item</th><th>Kitchen</th><th>Status</th><th></th></tr></thead>
+        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Customer</th><th>Meal</th><th>Item</th><th>Kitchen</th><th>Rider</th><th>Status</th><th></th></tr></thead>
         <tbody id="delBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
 
@@ -1014,7 +1015,7 @@ select[multiple].fc{height:120px;}
     <div class="fg"><label class="fl">Status *</label>
       <select class="fc" id="delStat"><option value="pending">Pending</option><option value="delivered">Delivered</option><option value="skipped">Skipped</option></select>
     </div>
-    <div class="fg"><label class="fl">Delivery Agent</label><input type="text" class="fc" id="delAgent"></div>
+    <div class="fg"><label class="fl">Delivery Agent</label><select class="fc" id="delAgent"><option value="">— Not assigned —</option></select></div>
     <div class="fg"><label class="fl">Notes</label><input type="text" class="fc" id="delNotes"></div>
     <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="updateDelivery()">Update</button>
   </div>
@@ -1619,14 +1620,24 @@ async function loadDeliveries(){
   let url=`${API}/admin/deliveries?`;if(date)url+=`date=${date}&`;if(status)url+=`status=${status}&`;
   try{
     const data=await api(url);const body=document.getElementById("delBody");
-    if(!data?.length){body.innerHTML="<tr><td colspan='7'><div class='empty'><i class='fas fa-truck'></i><p>No deliveries found</p></div></td></tr>";return;}
-    body.innerHTML=data.map(d=>`<tr><td>${fmtDate(d.delivery_date)}</td><td><strong>${d.customer_name||"?"}</strong><div style="font-size:11px;color:var(--muted)">${d.customer_phone||""}</div></td><td><span class="badge bgr">${d.meal_type}</span></td><td>${d.meal_item_name||"<span style='color:var(--muted);font-size:12px;'>Not assigned</span>"}</td><td>${d.kitchen_name||"?"}</td><td>${delBadge(d.status)}</td><td><button class="btn btn-o btn-sm" onclick="openDelEdit(${d.id},'${d.status}','${d.delivery_agent||""}')"><i class="fas fa-edit"></i></button></td></tr>`).join("");
+    if(!data?.length){body.innerHTML="<tr><td colspan='8'><div class='empty'><i class='fas fa-truck'></i><p>No deliveries found</p></div></td></tr>";return;}
+    body.innerHTML=data.map(d=>`<tr><td>${fmtDate(d.delivery_date)}</td><td><strong>${d.customer_name||"?"}</strong><div style="font-size:11px;color:var(--muted)">${d.customer_phone||""}</div></td><td><span class="badge bgr">${d.meal_type}</span></td><td>${d.meal_item_name||"<span style='color:var(--muted);font-size:12px;'>Not assigned</span>"}</td><td>${d.kitchen_name||"?"}</td><td>${d.rider_name||d.delivery_agent||"<span style='color:var(--muted);font-size:12px;'>Unassigned</span>"}</td><td>${delBadge(d.status)}</td><td><button class="btn btn-o btn-sm" onclick="openDelEdit(${d.id},'${d.status}',${d.delivery_boy_id||0},${d.kitchen_id||0})"><i class="fas fa-edit"></i></button></td></tr>`).join("");
   }catch(e){}
 }
-function openDelEdit(id,status,agent){document.getElementById("delId").value=id;document.getElementById("delStat").value=status;document.getElementById("delAgent").value=agent;document.getElementById("delNotes").value="";openModal("delModal");}
+async function openDelEdit(id,status,dbId,kitchenId){
+  document.getElementById("delId").value=id;document.getElementById("delStat").value=status;document.getElementById("delNotes").value="";
+  const sel=document.getElementById("delAgent");sel.innerHTML='<option value="">Loading...</option>';openModal("delModal");
+  try{
+    let list=await api(`${API}/admin/delivery-boys`+(kitchenId?`?kitchen_id=${kitchenId}`:""));
+    if(!Array.isArray(list)||!list.length)list=await api(`${API}/admin/delivery-boys`);
+    list=(Array.isArray(list)?list:[]).filter(b=>b.status!=="inactive");
+    sel.innerHTML='<option value="">— Not assigned —</option>'+list.map(b=>`<option value="${b.id}">${b.name}${b.phone?" · "+b.phone:""}</option>`).join("");
+    sel.value=dbId?String(dbId):"";
+  }catch(e){sel.innerHTML='<option value="">Could not load delivery agents</option>';}
+}
 async function updateDelivery(){
   const id=document.getElementById("delId").value;
-  const d=await api(`${API}/admin/deliveries/${id}/status`,{method:"PUT",body:JSON.stringify({status:document.getElementById("delStat").value,delivery_agent:document.getElementById("delAgent").value,notes:document.getElementById("delNotes").value})});
+  const d=await api(`${API}/admin/deliveries/${id}/status`,{method:"PUT",body:JSON.stringify({status:document.getElementById("delStat").value,delivery_boy_id:document.getElementById("delAgent").value||null,notes:document.getElementById("delNotes").value})});
   if(d.error){alert(d.error);return;}closeModal("delModal");await loadDeliveries();
 }
 // ===== CAT PICKER & PLAN MENU GENERATOR =====
