@@ -1903,6 +1903,20 @@ app.put('/api/admin/deliveries/:id/status', verifyToken, async (req, res) => {
 
 // ==================== ADMIN: DELIVERY BOYS ====================
 
+app.get('/api/admin/delivery-boys/:id/customers', verifyToken, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        const date = req.query.date || new Date(Date.now() + 5.5*3600*1000).toISOString().slice(0,10);
+        const rider = await db.one(`SELECT id,name,phone FROM delivery_boys WHERE id=$1`, [id]);
+        if (!rider) return res.status(404).json({ error: 'Not found' });
+        const customers = await db.all(`SELECT id,name,phone,address,delivery_sequence FROM customers WHERE delivery_boy_id=$1 AND COALESCE(status,'active')='active' ORDER BY delivery_sequence NULLS LAST, name`, [id]);
+        const today = await db.all(`SELECT d.id,d.meal_type,d.status,d.food_ready,d.picked_up_at,c.name as customer_name,c.phone as customer_phone,c.address as customer_address
+            FROM deliveries d JOIN customers c ON d.customer_id=c.id
+            WHERE d.delivery_boy_id=$1 AND d.delivery_date=$2 AND d.is_sunday_skip=0
+            ORDER BY c.delivery_sequence NULLS LAST, d.meal_type`, [id, date]);
+        res.json({ rider, date, customers, today });
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/admin/delivery-boys', verifyToken, async (req, res) => {
     try {
         const { kitchen_id } = req.query;
@@ -2940,7 +2954,13 @@ app.post('/api/admin/resync-schedules', verifyToken, async (req, res) => {
             await db.query(`UPDATE deliveries SET slot_number=$1, meal_item_id=$2 WHERE id=$3`, [x.slot_number, x.meal_item_id, r.id]);
             n++;
         }
-        res.json({ message: `Re-synced ${n} upcoming deliveries` });
+        const miss = await db.all(`SELECT sp.id, sp.name, sp.plan_menu_id, sp.breakfast_menu_id, sp.dinner_menu_id, COUNT(*)::int n
+            FROM deliveries d JOIN orders o ON d.order_id=o.id JOIN subscription_plans sp ON o.plan_id=sp.id
+            WHERE d.status='pending' AND d.meal_item_id IS NULL AND d.delivery_date>=CURRENT_DATE AND d.is_sunday_skip=0
+            GROUP BY sp.id ORDER BY n DESC`);
+        let warn = '';
+        if (miss.length) warn = ' | STILL NO MENU ITEM: ' + miss.map(m => `${m.name} (${m.n}) - ` + (!m.plan_menu_id && !m.breakfast_menu_id && !m.dinner_menu_id ? 'no Plan Menu attached to this plan' : 'Plan Menu has empty slots for these dates')).join('; ');
+        res.json({ message: `Re-synced ${n} upcoming deliveries` + warn });
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 

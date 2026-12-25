@@ -1702,6 +1702,26 @@ async function runMassCancel(){
   if(d.error){err.textContent=d.error;err.style.display="block";return;}
   closeModal("massCancelModal");alert(d.message);document.getElementById("delDate").value=body.date;loadDeliveries();
 }
+
+// ===== Delivery boy -> who is he delivering to =====
+let _rc=null,_rcId=0;
+function openRiderCustomers(id,name){_rcId=id;document.getElementById("rcTitle").textContent="\ud83c\udfcd\ufe0f "+name;document.getElementById("rcDate").value=new Date(new Date().getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);openModal("riderCustModal");rcReload();}
+async function rcReload(){
+  const b=document.getElementById("rcBody");b.innerHTML="<div class='loading'><span class='spinner'></span></div>";
+  _rc=await api(`${API}/admin/delivery-boys/${_rcId}/customers?date=${document.getElementById("rcDate").value}`);
+  if(_rc.error){b.textContent=_rc.error;return;}rcTab(window._rcMode||"today");
+}
+function rcTab(m){
+  window._rcMode=m;document.getElementById("rcTabToday").className="btn btn-sm "+(m==="today"?"btn-g":"btn-o");document.getElementById("rcTabAll").className="btn btn-sm "+(m==="all"?"btn-g":"btn-o");
+  document.getElementById("rcDate").style.display=m==="today"?"":"none";
+  const b=document.getElementById("rcBody");if(!_rc)return;
+  const st={pending:"<span class='badge ba'>Pending</span>",delivered:"<span class='badge bg'>Delivered</span>",skipped:"<span class='badge bgr'>Skipped</span>"};
+  if(m==="today"){
+    b.innerHTML=_rc.today.length?`<div class="tbl-wrap"><table><thead><tr><th>Customer</th><th>Meal</th><th>Status</th><th>Address</th></tr></thead><tbody>`+_rc.today.map(d=>`<tr><td><strong>${esc2(d.customer_name)}</strong><div class="sub-line">${esc2(d.customer_phone||"")}</div></td><td>${esc2(d.meal_type)}${d.food_ready?" \u2705":""}</td><td>${st[d.status]||esc2(d.status)}${d.picked_up_at&&d.status==="pending"?" <span class='badge bb'>On the way</span>":""}</td><td>${esc2(d.customer_address||"-")}</td></tr>`).join("")+`</tbody></table></div>`:"<div class='empty'><p>No deliveries for this rider on this date</p></div>";
+  } else {
+    b.innerHTML=_rc.customers.length?`<div class="tbl-wrap"><table><thead><tr><th>#</th><th>Customer</th><th>Phone</th><th>Address</th></tr></thead><tbody>`+_rc.customers.map((c,i)=>`<tr><td>${c.delivery_sequence||i+1}</td><td><strong>${esc2(c.name)}</strong></td><td>${esc2(c.phone||"")}</td><td>${esc2(c.address||"-")}</td></tr>`).join("")+`</tbody></table></div>`:"<div class='empty'><p>No customers assigned</p></div>";
+  }
+}
 async function updateDelivery(){
   const id=document.getElementById("delId").value;
   const d=await api(`${API}/admin/deliveries/${id}/status`,{method:"PUT",body:JSON.stringify({status:document.getElementById("delStat").value,delivery_boy_id:document.getElementById("delAgent").value||null,notes:document.getElementById("delNotes").value})});
@@ -2138,7 +2158,7 @@ async function loadDeliveryBoys() {
         <td>${d.kitchen_name||"—"}</td>
         <td>${d.territory_name||"—"}</td>
         <td>${vIcon} ${d.vehicle_type||"bike"}</td>
-        <td><span class="badge bb">${d.customer_count||0}</span></td>
+        <td><button class="badge bb" style="border:none;cursor:pointer;" title="Show who" onclick="openRiderCustomers(${d.id},'${(d.name||"").replace(/'/g,"")}')">${d.customer_count||0} <i class="fas fa-eye" style="font-size:10px"></i></button></td>
         <td style="display:flex;gap:6px;">
           <button class="btn btn-o btn-sm" onclick="openEditDeliveryBoy(${d.id},'${d.name}','${d.phone||''}','${d.vehicle_type||'bike'}',${d.kitchen_id||'null'},${d.territory_id||'null'},${d.user_id||'null'})"><i class="fas fa-edit"></i></button>
           <button class="btn btn-r btn-sm" onclick="deleteDeliveryBoy(${d.id})"><i class="fas fa-trash"></i></button>
@@ -2343,7 +2363,7 @@ async function resyncSchedules(){
   if(!confirm('Recompute menu items for all upcoming deliveries?'))return;
   const d=await api(`${API}/admin/resync-schedules`,{method:'POST'});
   if(d.error){showErr2('settErr',d.error);return;}
-  showOk('settOk','✅ '+d.message);
+  showOk('settOk','✅ '+d.message);if(/STILL NO MENU/.test(d.message))alert(d.message);
 }
 // ===== MANAGERS =====
 let _mgTerr=[],_mgKit=[];
@@ -3386,6 +3406,15 @@ function openDetailEditModal() {
     <div class="mc-checks" style="margin-bottom:12px;"><label><input type="checkbox" id="mcExtend" checked> Extend every affected plan by 1 working day (customers lose no meal)</label><label><input type="checkbox" id="mcNotify" checked> Send an in-app notification to customers</label></div>
     <div class="mc-preview" id="mcPrev">Pick a date to see how many deliveries will be cancelled.</div>
     <button class="btn btn-red" id="mcBtn" style="width:100%;justify-content:center;margin-top:12px;" onclick="runMassCancel()"><i class="fas fa-ban"></i> Cancel these deliveries</button>
+  </div>
+</div></div>
+
+
+<div class="modal-bg" id="riderCustModal"><div class="modal-box wide" style="max-width:640px;">
+  <div class="modal-hd"><span class="modal-title" id="rcTitle">Delivery boy</span><button class="modal-close" onclick="closeModal('riderCustModal')">&times;</button></div>
+  <div class="modal-body">
+    <div class="mc-checks" style="margin-bottom:14px;"><button class="btn btn-sm btn-g" id="rcTabToday" onclick="rcTab('today')">Today</button><button class="btn btn-sm btn-o" id="rcTabAll" onclick="rcTab('all')">All assigned customers</button><input type="date" class="fc" id="rcDate" style="width:170px;min-height:36px;padding:6px 10px !important;" onchange="rcReload()"></div>
+    <div id="rcBody"></div>
   </div>
 </div></div>
 

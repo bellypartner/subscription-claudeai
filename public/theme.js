@@ -6,6 +6,6 @@
   document.addEventListener("DOMContentLoaded",function(){
     var b=document.createElement("button");b.id="themeFab";b.className="theme-fab";b.type="button";
     b.onclick=function(){var t=get()==="light"?"dark":"light";try{localStorage.setItem(K,t);}catch(e){}apply(t);};
-    document.body.appendChild(b);apply(get());
+    document.body.appendChild(b);apply(get());r.setAttribute("data-layout",document.querySelector(".sidebar")?"admin":"app");
   });
 })();
