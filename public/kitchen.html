@@ -202,6 +202,7 @@ tbody tr:hover{background:var(--bg);}
     <button class="tab-btn active" onclick="switchTab('prepare',this)"><i class="fas fa-fire"></i> Prepare</button>
     <button class="tab-btn" onclick="switchTab('assign',this)"><i class="fas fa-tasks"></i> Assign</button>
     <button class="tab-btn" onclick="switchTab('track',this)"><i class="fas fa-route"></i> Track</button>
+    <button class="tab-btn" onclick="switchTab('tools',this)"><i class="fas fa-toolbox"></i> Day Tools</button>
   </div>
 
   <div class="content">
@@ -229,6 +230,39 @@ tbody tr:hover{background:var(--bg);}
       </div>
       <div class="board" id="assignBoard">
         <div class="loading"><span class="spinner"></span> Loading board...</div>
+      </div>
+    </div>
+
+    <!-- DAY TOOLS TAB -->
+    <div id="tab-tools" class="tab-panel">
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;">
+        <div style="font-size:15px;font-weight:800;margin-bottom:4px;">Change a dish for the day</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Uses the date at the top. Only pending deliveries of your kitchen change; customers see it at once.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select class="fc" id="tlMeal" onchange="tlPreview()"><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="breakfast">Breakfast</option></select>
+          <select class="fc" id="tlFrom" onchange="tlPreview(true)"><option value="">All dishes</option></select>
+          <span style="font-weight:700;">&rarr;</span>
+          <select class="fc" id="tlTo"><option value="">New dish</option></select>
+          <label style="font-size:12px;"><input type="checkbox" id="tlNotify" checked> Notify customers</label>
+          <button class="btn btn-g" onclick="tlChange()">Change dish</button>
+        </div>
+        <div id="tlPrev" style="font-size:12px;color:var(--muted);margin-top:8px;"></div>
+      </div>
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;">
+        <div style="font-size:15px;font-weight:800;margin-bottom:4px;">Third-party delivery (Porter etc.)</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Tick the deliveries one partner will carry, enter the partner, and assign. Repeat for each partner.</div>
+        <div id="tpList" style="max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input class="fc" id="tpName" placeholder="Partner name (Porter - Ravi)">
+          <input class="fc" id="tpPhone" placeholder="Partner phone" inputmode="numeric">
+          <input class="fc" id="tpTrack" placeholder="Tracking link (optional)">
+          <input class="fc" id="tpCost" placeholder="Trip cost ₹ (optional)" type="number" style="width:150px;">
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label style="font-size:12px;"><input type="checkbox" id="tpNotify" checked> Tell customers</label>
+          <button class="btn btn-g" onclick="tpAssign(false)">Assign selected to partner</button>
+          <button class="btn btn-amber" onclick="tpAssign(true)">Remove partner from selected</button>
+        </div>
       </div>
     </div>
 
@@ -324,6 +358,56 @@ function switchTab(name, btn) {
   btn.classList.add("active");
   if (name==="assign") loadBoard();
   if (name==="track") loadTrack();
+  if (name==="tools") loadTools();
+}
+async function kcall(path, body) {
+  const r = await fetch(`${API}/kitchen/day/${path}`, {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(body)});
+  return r.json();
+}
+function tlBody() { return {date:getDate(), kitchen_id:kitchenId, meal_types:[document.getElementById("tlMeal").value], from_item_id:document.getElementById("tlFrom").value||null}; }
+async function loadTools() {
+  if (!kitchenId) { document.getElementById("tlPrev").textContent = "Select a kitchen first."; return; }
+  const to = document.getElementById("tlTo");
+  if (to.options.length < 2) {
+    try { const r = await fetch(`${API}/kitchen/day/dishes`, {headers:{"Authorization":"Bearer "+token}}); const d = await r.json();
+      to.innerHTML = '<option value="">New dish</option>' + (d||[]).map(m=>`<option value="${m.id}">${m.name}</option>`).join(""); } catch(e) {}
+  }
+  tlPreview(); loadTpList();
+}
+async function tlPreview(keep) {
+  const b = tlBody(), box = document.getElementById("tlPrev"), prev = b.from_item_id;
+  if (!keep) b.from_item_id = null;
+  const d = await kcall("change-item/preview", b);
+  if (d.error) { box.textContent = d.error; return; }
+  if (!keep) { const sel = document.getElementById("tlFrom");
+    sel.innerHTML = '<option value="">All dishes</option>' + (d.items||[]).filter(i=>i.id).map(i=>`<option value="${i.id}">${i.name} (${i.count})</option>`).join("");
+    sel.value = prev && (d.items||[]).some(i=>i.id==prev) ? prev : ""; }
+  const d2 = (!keep && document.getElementById("tlFrom").value) ? await kcall("change-item/preview", tlBody()) : d;
+  box.textContent = `${d2.total} pending deliveries - ${d2.customers} customers will change.`;
+}
+async function tlChange() {
+  const b = tlBody(); b.to_item_id = document.getElementById("tlTo").value; b.notify = document.getElementById("tlNotify").checked;
+  if (!b.to_item_id) { alert("Pick the new dish"); return; }
+  const d = await kcall("change-item", b);
+  alert(d.error || d.message); loadTools();
+}
+async function loadTpList() {
+  const box = document.getElementById("tpList");
+  try {
+    const r = await fetch(`${API}/kitchen/assign-board?date=${getDate()}&kitchen_id=${kitchenId}`, {headers:{"Authorization":"Bearer "+token}});
+    const d = await r.json();
+    const all = [].concat(d.unassigned||[], ...(d.delivery_boys||[]).map(b=>(b.deliveries||[]).map(x=>Object.assign({rider:b.name},x)))).filter(x=>x.status==="pending");
+    box.innerHTML = all.length ? all.map(x=>`<label style="display:flex;gap:8px;align-items:center;padding:6px;border-bottom:1px solid var(--border);font-size:13px;"><input type="checkbox" class="tpSel" value="${x.id}"><span style="flex:1;"><b>${x.customer_name||"?"}</b> <span style="color:var(--muted);">${x.meal_type} - ${x.meal_item_name||"no dish"}</span></span><span style="font-size:11px;color:var(--muted);">${x.rider||"unassigned"}</span></label>`).join("") : '<div style="padding:12px;color:var(--muted);font-size:13px;">No pending deliveries for this date.</div>';
+  } catch(e) { box.innerHTML = '<div style="padding:12px;">Could not load</div>'; }
+}
+async function tpAssign(clear) {
+  const ids = [...document.querySelectorAll(".tpSel:checked")].map(c=>+c.value);
+  if (!ids.length) { alert("Tick at least one delivery"); return; }
+  const name = document.getElementById("tpName").value.trim();
+  if (!clear && !name) { alert("Enter the partner name"); return; }
+  const d = await kcall("third-party", {delivery_ids:ids, kitchen_id:kitchenId, clear:!!clear, partner_name:name, partner_phone:document.getElementById("tpPhone").value, track_url:document.getElementById("tpTrack").value, cost:document.getElementById("tpCost").value||null, notify:document.getElementById("tpNotify").checked});
+  alert(d.error || d.message);
+  if (!d.error) { loadTpList(); }
 }
 
 function refreshAll() {

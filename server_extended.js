@@ -2538,6 +2538,34 @@ app.get('/api/util/extract-location', async (req, res) => {
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
+// Resolve lat/lng from any Google Maps link (follows short-link redirects)
+async function resolveLocation(url) {
+    if (!url) return null;
+    url = String(url).trim();
+    if (/goo\.gl|maps\.app/.test(url)) {
+        try {
+            const https = require('https'), http = require('http');
+            const follow = (u, depth = 0) => new Promise((resolve, reject) => {
+                if (depth > 5) return reject(new Error('redirects'));
+                const mod = u.startsWith('https') ? https : http;
+                const r2 = mod.get(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (r) => {
+                    if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) resolve(follow(new URL(r.headers.location, u).toString(), depth + 1));
+                    else resolve(u);
+                    r.resume();
+                });
+                r2.on('error', reject);
+                r2.setTimeout(6000, () => { r2.destroy(); reject(new Error('timeout')); });
+            });
+            url = await follow(url);
+        } catch (e) { /* fall through with original url */ }
+    }
+    for (const re of [/@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|ll|query|destination)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/, /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/]) {
+        const m = url.match(re);
+        if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+    }
+    return null;
+}
+
 // Map data — all active customers with locations
 app.get('/api/admin/map-data', verifyToken, async (req, res) => {
     try {
@@ -2591,7 +2619,13 @@ app.get('/api/admin/map-data', verifyToken, async (req, res) => {
             if (territory_id) { params.push(territory_id); q += ` AND c.territory_id=$${params.length}`; }
             if (kitchen_id) { params.push(kitchen_id); q += ` AND db.kitchen_id=$${params.length}`; }
             const rows = await db.all(q, params);
-            res.json({ type: 'customers', points: rows });
+            let mq = `SELECT c.id,c.name,c.phone,(c.google_location_1 IS NOT NULL AND c.google_location_1<>'') AS has_link FROM customers c
+                WHERE c.lat_1 IS NULL AND c.lat_2 IS NULL AND COALESCE(c.status,'active')<>'inactive'`;
+            const mp = [];
+            if (req.scope?.role === 'territory_manager') mq += ` AND c.territory_id=${parseInt(req.scope.territory_id)}`;
+            if (territory_id) { mp.push(territory_id); mq += ` AND c.territory_id=$${mp.length}`; }
+            const missing = await db.all(mq + ' ORDER BY c.name LIMIT 200', mp).catch(() => []);
+            res.json({ type: 'customers', points: rows, missing });
         }
     } catch(e) { console.error(e); res.status(500).json({ error: e.message }); }
 });
@@ -2963,7 +2997,7 @@ async function changeItemSelect(req) {
     const from = req.body.from_item_id ? parseInt(req.body.from_item_id) : null;
     return from ? rows.filter(r => r.meal_item_id === from) : rows;
 }
-app.post('/api/admin/deliveries/change-item/preview', verifyToken, async (req, res) => {
+const changeItemPreviewH = async (req, res) => {
     try {
         const rows = await massCancelSelect(req);
         const by = {}; rows.forEach(r => { const k = r.meal_item_id || 0; by[k] = (by[k] || 0) + 1; });
@@ -2973,8 +3007,9 @@ app.post('/api/admin/deliveries/change-item/preview', verifyToken, async (req, r
         const sel = await changeItemSelect(req);
         res.json({ total: sel.length, customers: new Set(sel.map(r => r.customer_id)).size, items });
     } catch(e) { res.status(400).json({ error: e.message }); }
-});
-app.post('/api/admin/deliveries/change-item', verifyToken, async (req, res) => {
+};
+app.post('/api/admin/deliveries/change-item/preview', verifyToken, changeItemPreviewH);
+const changeItemH = async (req, res) => {
     try {
         const { to_item_id, notify, date } = req.body;
         if (!to_item_id) return res.status(400).json({ error: 'Pick the new dish' });
@@ -2992,8 +3027,9 @@ app.post('/api/admin/deliveries/change-item', verifyToken, async (req, res) => {
         }
         res.json({ message: `Changed ${rows.length} deliveries to ${item.name}`, changed: rows.length });
     } catch(e) { res.status(400).json({ error: e.message }); }
-});
-app.post('/api/admin/deliveries/third-party', verifyToken, async (req, res) => {
+};
+app.post('/api/admin/deliveries/change-item', verifyToken, changeItemH);
+const thirdPartyH = async (req, res) => {
     try {
         const { partner_name, partner_phone, track_url, cost, notify, clear } = req.body;
         let date = req.body.date;
@@ -3002,7 +3038,7 @@ app.post('/api/admin/deliveries/third-party', verifyToken, async (req, res) => {
             const ids = req.body.delivery_ids.map(x => parseInt(x)).filter(Boolean);
             const tp = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
             rows = await db.all(`SELECT d.id,d.customer_id,d.meal_type,to_char(d.delivery_date,'DD Mon') AS dlabel FROM deliveries d LEFT JOIN kitchens k ON d.kitchen_id=k.id LEFT JOIN customers c ON d.customer_id=c.id
-                WHERE d.id=ANY($1) AND d.status='pending' AND ($2::int IS NULL OR COALESCE(k.territory_id,c.territory_id)=$2)`, [ids, tp]);
+                WHERE d.id=ANY($1) AND d.status='pending' AND ($2::int IS NULL OR COALESCE(k.territory_id,c.territory_id)=$2) AND ($3::int IS NULL OR d.kitchen_id=$3)`, [ids, tp, req.kitchenLock || null]);
             if (rows.length) date = rows[0].dlabel;
         } else rows = await massCancelSelect(req);
         if (!rows.length) return res.json({ message: 'No pending deliveries matched', changed: 0 });
@@ -3023,6 +3059,23 @@ app.post('/api/admin/deliveries/third-party', verifyToken, async (req, res) => {
         }
         res.json({ message: `${rows.length} deliveries assigned to ${String(partner_name).trim()}`, changed: rows.length });
     } catch(e) { res.status(400).json({ error: e.message }); }
+};
+app.post('/api/admin/deliveries/third-party', verifyToken, thirdPartyH);
+
+// Kitchen portal: same tools, locked to the kitchen's own deliveries
+const kitchenLocked = (h) => (req, res) => {
+    const own = ['kitchen_manager', 'kitchen_staff'].includes(req.scope?.role) ? req.scope.kitchen_id : null;
+    const kid = own || parseInt(req.body.kitchen_id) || null;
+    if (!kid) return res.status(400).json({ error: 'Select a kitchen first' });
+    req.body.kitchen_id = kid; req.body.territory_id = null; req.kitchenLock = kid;
+    return h(req, res);
+};
+app.post('/api/kitchen/day/change-item/preview', verifyToken, reqKitchen, kitchenLocked(changeItemPreviewH));
+app.post('/api/kitchen/day/change-item', verifyToken, reqKitchen, kitchenLocked(changeItemH));
+app.post('/api/kitchen/day/third-party', verifyToken, reqKitchen, kitchenLocked(thirdPartyH));
+app.get('/api/kitchen/day/dishes', verifyToken, reqKitchen, async (req, res) => {
+    try { res.json(await db.all(`SELECT id,name FROM meal_items WHERE COALESCE(status,'active')<>'inactive' ORDER BY name`)); }
+    catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 // ==================== SYSTEM SETTINGS ====================
@@ -3327,40 +3380,22 @@ app.get('/api/customer/feedback/:deliveryId', verifyToken, reqCust, async (req, 
 // ── Bulk re-extract coordinates from stored google_location URLs ────
 app.get('/api/admin/fix-coordinates', verifyToken, async (req, res) => {
     try {
-        if (!['super_admin'].includes(req.user.authority))
-            return res.status(403).json({ error: 'Super admin only' });
-        // Find customers with google_location_1 but no lat_1
-        const custs = await db.all(`SELECT id, google_location_1, google_location_2 
-            FROM customers WHERE google_location_1 IS NOT NULL AND lat_1 IS NULL`);
+        if (!['super_admin', 'admin'].includes(req.user.authority))
+            return res.status(403).json({ error: 'Admin only' });
+        const custs = await db.all(`SELECT id, google_location_1, google_location_2, lat_1, lat_2 FROM customers
+            WHERE (google_location_1 IS NOT NULL AND google_location_1<>'' AND lat_1 IS NULL)
+               OR (google_location_2 IS NOT NULL AND google_location_2<>'' AND lat_2 IS NULL) LIMIT 150`);
         let fixed = 0, failed = 0;
         for (const c of custs) {
-            // Extract coords from URL using regex
-            const extractCoords = (url) => {
-                if (!url) return null;
-                const patterns = [
-                    /@(-?\d+\.\d+),(-?\d+\.\d+)/,
-                    /q=(-?\d+\.\d+),(-?\d+\.\d+)/,
-                    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-                    /\?ll=(-?\d+\.\d+),(-?\d+\.\d+)/
-                ];
-                for (const p of patterns) {
-                    const m = url.match(p);
-                    if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
-                }
-                return null;
-            };
-            const loc1 = extractCoords(c.google_location_1);
-            const loc2 = extractCoords(c.google_location_2);
+            const loc1 = c.lat_1 == null ? await resolveLocation(c.google_location_1) : null;
+            const loc2 = c.lat_2 == null ? await resolveLocation(c.google_location_2) : null;
             if (loc1 || loc2) {
-                await db.query(`UPDATE customers SET 
-                    lat_1=COALESCE($1,lat_1), lng_1=COALESCE($2,lng_1),
-                    lat_2=COALESCE($3,lat_2), lng_2=COALESCE($4,lng_2)
-                    WHERE id=$5`,
-                    [loc1?.lat||null, loc1?.lng||null, loc2?.lat||null, loc2?.lng||null, c.id]);
+                await db.query(`UPDATE customers SET lat_1=COALESCE($1,lat_1), lng_1=COALESCE($2,lng_1), lat_2=COALESCE($3,lat_2), lng_2=COALESCE($4,lng_2) WHERE id=$5`,
+                    [loc1?.lat || null, loc1?.lng || null, loc2?.lat || null, loc2?.lng || null, c.id]);
                 fixed++;
             } else failed++;
         }
-        res.json({ message: `Fixed ${fixed} customers, ${failed} could not extract`, total: custs.length });
+        res.json({ message: `Fixed ${fixed} customers, ${failed} could not be read`, fixed, failed, total: custs.length });
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 

@@ -279,6 +279,8 @@ select[multiple].fc{height:120px;}
           </div>
           <input type="date" class="fc" id="mapDate" style="width:170px;display:none;" onchange="loadMapData()">
           <span id="mapCount" style="font-size:12px;color:var(--muted);"></span>
+          <button class="btn btn-o btn-sm" id="mapMissBtn" style="display:none;" onclick="showMissingLoc()"></button>
+          <button class="btn btn-o btn-sm" id="mapFixBtn" style="display:none;" onclick="fixMapCoords()"><i class="fas fa-wrench"></i> Fix from saved links</button>
         </div>
         <div id="mapLegend" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;font-weight:600;"></div>
         <div id="customerMap" style="width:100%;height:580px;border-radius:12px;border:1px solid var(--border);background:var(--bg);overflow:hidden;">
@@ -2624,6 +2626,10 @@ function plotMapPoints(data) {
   mapMarkers.forEach(m=>{try{m._iw?.close();if(m.setMap)m.setMap(null);else m.remove();}catch(e){}});mapMarkers=[];
   const points=data.points||[];
   document.getElementById('mapCount').textContent=`${points.length} locations shown`;
+  window._mapMissing=data.missing||[];
+  const mb=document.getElementById('mapMissBtn'),fb=document.getElementById('mapFixBtn');
+  if(mb){mb.style.display=window._mapMissing.length?'':'none';mb.textContent=`${window._mapMissing.length} customers have no location`;}
+  if(fb)fb.style.display=(window._mapMissing.some(m=>m.has_link))?'':'none';
   if(!points.length)return;
   const terrIds=[...new Set(points.map(p=>p.territory_id||p.territory_name||'?'))];
   const terrColorMap={};terrIds.forEach((t,i)=>terrColorMap[t]=TERR_COLORS[i%TERR_COLORS.length]);
@@ -2642,6 +2648,7 @@ function plotMapPoints(data) {
     legendEl.innerHTML=terrIds.map((t,i)=>`<span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;border-radius:50%;background:${TERR_COLORS[i%TERR_COLORS.length]};display:inline-block;"></span>${t}</span>`).join('');
   }
   }
+  if(!window._leaf&&!(window.google&&window.google.maps)){switchToLeaflet();return;}
   const bounds=window._leaf?L.latLngBounds([]):new google.maps.LatLngBounds();
   let openIW=null;
   points.forEach(p=>{
@@ -2692,6 +2699,16 @@ function plotMapPoints(data) {
   if(mapMarkers.length)mapInstance.fitBounds(bounds,{top:60,right:60,bottom:60,left:60});
   // Don't zoom in too close when few markers
   google.maps.event.addListenerOnce(mapInstance,'bounds_changed',()=>{ if(mapInstance.getZoom()>13)mapInstance.setZoom(13); });
+}
+
+function showMissingLoc(){
+  const m=window._mapMissing||[];
+  alert("Customers with no map location (add a Google Maps link in their profile):\n\n"+m.slice(0,40).map(x=>x.name+" - "+(x.phone||"")+(x.has_link?"  [link saved - use Fix]":"")).join("\n")+(m.length>40?"\n...and "+(m.length-40)+" more":""));
+}
+async function fixMapCoords(){
+  const b=document.getElementById('mapFixBtn');b.disabled=true;
+  const d=await api(`${API}/admin/fix-coordinates`);
+  b.disabled=false;alert(d.error||d.message);loadMapData();
 }
 
 // Google Maps failed (billing/key/referrer) -> free OpenStreetMap via Leaflet
