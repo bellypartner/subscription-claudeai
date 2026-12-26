@@ -3000,7 +3000,9 @@ app.post('/api/admin/deliveries/third-party', verifyToken, async (req, res) => {
         let rows;
         if (Array.isArray(req.body.delivery_ids) && req.body.delivery_ids.length) {
             const ids = req.body.delivery_ids.map(x => parseInt(x)).filter(Boolean);
-            rows = await db.all(`SELECT id,customer_id,meal_type,to_char(delivery_date,'DD Mon') AS dlabel FROM deliveries WHERE id=ANY($1) AND status='pending'`, [ids]);
+            const tp = req.scope?.role === 'territory_manager' ? req.scope.territory_id : null;
+            rows = await db.all(`SELECT d.id,d.customer_id,d.meal_type,to_char(d.delivery_date,'DD Mon') AS dlabel FROM deliveries d LEFT JOIN kitchens k ON d.kitchen_id=k.id LEFT JOIN customers c ON d.customer_id=c.id
+                WHERE d.id=ANY($1) AND d.status='pending' AND ($2::int IS NULL OR COALESCE(k.territory_id,c.territory_id)=$2)`, [ids, tp]);
             if (rows.length) date = rows[0].dlabel;
         } else rows = await massCancelSelect(req);
         if (!rows.length) return res.json({ message: 'No pending deliveries matched', changed: 0 });
