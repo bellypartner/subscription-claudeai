@@ -2995,8 +2995,14 @@ app.post('/api/admin/deliveries/change-item', verifyToken, async (req, res) => {
 });
 app.post('/api/admin/deliveries/third-party', verifyToken, async (req, res) => {
     try {
-        const { partner_name, partner_phone, track_url, cost, notify, clear, date } = req.body;
-        const rows = await massCancelSelect(req);
+        const { partner_name, partner_phone, track_url, cost, notify, clear } = req.body;
+        let date = req.body.date;
+        let rows;
+        if (Array.isArray(req.body.delivery_ids) && req.body.delivery_ids.length) {
+            const ids = req.body.delivery_ids.map(x => parseInt(x)).filter(Boolean);
+            rows = await db.all(`SELECT id,customer_id,meal_type,to_char(delivery_date,'DD Mon') AS dlabel FROM deliveries WHERE id=ANY($1) AND status='pending'`, [ids]);
+            if (rows.length) date = rows[0].dlabel;
+        } else rows = await massCancelSelect(req);
         if (!rows.length) return res.json({ message: 'No pending deliveries matched', changed: 0 });
         if (clear) {
             await db.query(`UPDATE deliveries SET partner_name=NULL,partner_phone=NULL,partner_track_url=NULL,partner_cost=NULL WHERE id=ANY($1)`, [rows.map(r => r.id)]);

@@ -445,7 +445,7 @@ select[multiple].fc{height:120px;}
         <tbody id="orderBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
       <div id="page-deliveries" class="page">
-        <div class="sec-hd"><span class="sec-title">Deliveries</span><span style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-g" onclick="openChangeDish()"><i class="fas fa-exchange-alt"></i> Change dish</button><button class="btn btn-o" onclick="openThirdParty()"><i class="fas fa-motorcycle"></i> Third-party delivery</button><button class="btn btn-red" onclick="openMassCancel()"><i class="fas fa-ban"></i> Cancel a day</button></span></div>
+        <div class="sec-hd"><span class="sec-title">Deliveries</span><span style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-g" onclick="openChangeDish()"><i class="fas fa-exchange-alt"></i> Change dish</button><button class="btn btn-o" onclick="openThirdParty()"><i class="fas fa-motorcycle"></i> Third-party (bulk)</button><button class="btn btn-g" id="delSelBtn" style="display:none;" onclick="openThirdPartySel()"><i class="fas fa-motorcycle"></i> Assign selected to a partner (<span id="delSelCnt">0</span>)</button><button class="btn btn-red" onclick="openMassCancel()"><i class="fas fa-ban"></i> Cancel a day</button></span></div>
         <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
           <input type="date" class="fc" id="delDate" style="width:180px;" onchange="loadDeliveries()">
           <select class="fc" id="delStatus" style="width:160px;" onchange="loadDeliveries()">
@@ -453,7 +453,7 @@ select[multiple].fc{height:120px;}
           </select>
           <button class="btn btn-o btn-sm" onclick="document.getElementById('delDate').value='';loadDeliveries()">Clear</button>
         </div>
-        <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Customer</th><th>Meal</th><th>Item</th><th>Kitchen</th><th>Rider</th><th>Status</th><th></th></tr></thead>
+        <div class="card"><div class="tbl-wrap"><table><thead><tr><th style="width:28px;"><input type="checkbox" id="delSelAll" onchange="delSelAll(this.checked)"></th><th>Date</th><th>Customer</th><th>Meal</th><th>Item</th><th>Kitchen</th><th>Rider</th><th>Status</th><th></th></tr></thead>
         <tbody id="delBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
 
@@ -1670,9 +1670,9 @@ async function loadDeliveries(){
   let url=`${API}/admin/deliveries?`;if(date)url+=`date=${date}&`;if(status)url+=`status=${status}&`;
   try{
     const data=await api(url);const body=document.getElementById("delBody");
-    if(!data?.length){body.innerHTML="<tr><td colspan='8'><div class='empty'><i class='fas fa-truck'></i><p>No deliveries found</p></div></td></tr>";return;}
+    if(!data?.length){body.innerHTML="<tr><td colspan='9'><div class='empty'><i class='fas fa-truck'></i><p>No deliveries found</p></div></td></tr>";return;}
     window.lastDeliveries=data;
-    body.innerHTML=data.map(d=>`<tr><td>${fmtDate(d.delivery_date)}</td><td><strong>${d.customer_name||"?"}</strong><div style="font-size:11px;color:var(--muted)">${d.customer_phone||""}</div></td><td><span class="badge bgr">${d.meal_type}</span></td><td>${d.meal_item_name||"<span style='color:var(--muted);font-size:12px;'>Not assigned</span>"}</td><td>${d.kitchen_name||"?"}</td><td>${d.rider_name||d.delivery_agent||"<span style='color:var(--muted);font-size:12px;'>Unassigned</span>"}</td><td>${delBadge(d.status)}</td><td><button class="btn btn-o btn-sm" onclick="openDelEdit(${d.id},'${d.status}',${d.delivery_boy_id||0},${d.kitchen_id||0})"><i class="fas fa-edit"></i></button></td></tr>`).join("");
+    body.innerHTML=data.map(d=>`<tr><td>${d.status==='pending'?`<input type="checkbox" class="delSel" value="${d.id}" onchange="delSelChange()">`:''}</td><td>${fmtDate(d.delivery_date)}</td><td><strong>${d.customer_name||"?"}</strong><div style="font-size:11px;color:var(--muted)">${d.customer_phone||""}</div></td><td><span class="badge bgr">${d.meal_type}</span></td><td>${d.meal_item_name||"<span style='color:var(--muted);font-size:12px;'>Not assigned</span>"}</td><td>${d.kitchen_name||"?"}</td><td>${d.rider_name||d.delivery_agent||"<span style='color:var(--muted);font-size:12px;'>Unassigned</span>"}</td><td>${delBadge(d.status)}</td><td><button class="btn btn-o btn-sm" onclick="openDelEdit(${d.id},'${d.status}',${d.delivery_boy_id||0},${d.kitchen_id||0})"><i class="fas fa-edit"></i></button></td></tr>`).join("");
   }catch(e){}
 }
 async function openDelEdit(id,status,dbId,kitchenId){
@@ -1723,13 +1723,27 @@ async function runChangeDish(){
 // ===== Third-party delivery =====
 function tpFillKitchens(){const t=document.getElementById("tpTerr").value;document.getElementById("tpKit").innerHTML="<option value=''>All kitchens</option>"+kitchens.filter(k=>!t||k.territory_id==t).map(k=>`<option value="${k.id}">${esc2(k.name)}</option>`).join("");}
 function openThirdParty(){
+  window.tpIds=null;document.getElementById("tpFilters").style.display="";document.getElementById("tpSelNote").style.display="none";
   document.getElementById("tpDate").value=document.getElementById("delDate").value||new Date().toISOString().slice(0,10);
   document.getElementById("tpErr").style.display="none";
   document.getElementById("tpTerr").innerHTML="<option value=''>All territories</option>"+territories.map(t=>`<option value="${t.id}">${esc2(t.name)}</option>`).join("");
   tpFillKitchens();openModal("thirdPartyModal");tpPreview();
 }
-function tpBody(){return{date:document.getElementById("tpDate").value,meal_types:[...document.querySelectorAll(".tpMeal:checked")].map(x=>x.value),territory_id:document.getElementById("tpTerr").value||null,kitchen_id:document.getElementById("tpKit").value||null};}
+function delSelChange(){const n=document.querySelectorAll(".delSel:checked").length;document.getElementById("delSelCnt").textContent=n;document.getElementById("delSelBtn").style.display=n?"":"none";}
+function delSelAll(v){document.querySelectorAll(".delSel").forEach(c=>c.checked=v);delSelChange();}
+function openThirdPartySel(){
+  window.tpIds=[...document.querySelectorAll(".delSel:checked")].map(c=>+c.value);
+  if(!window.tpIds.length)return;
+  document.getElementById("tpErr").style.display="none";
+  document.getElementById("tpFilters").style.display="none";
+  const n=document.getElementById("tpSelNote");n.style.display="block";n.textContent=window.tpIds.length+" selected deliveries will go with this partner. Repeat for each Porter executive.";
+  document.getElementById("tpPrev").textContent=window.tpIds.length+" deliveries selected.";
+  ["tpName","tpPhone","tpTrack","tpCost"].forEach(i=>document.getElementById(i).value="");
+  openModal("thirdPartyModal");
+}
+function tpBody(){if(window.tpIds)return{delivery_ids:window.tpIds};return{date:document.getElementById("tpDate").value,meal_types:[...document.querySelectorAll(".tpMeal:checked")].map(x=>x.value),territory_id:document.getElementById("tpTerr").value||null,kitchen_id:document.getElementById("tpKit").value||null};}
 async function tpPreview(){
+  if(window.tpIds)return;
   const b=tpBody(),box=document.getElementById("tpPrev");
   if(!b.date||!b.meal_types.length){box.textContent="Pick a date and at least one meal.";return;}
   const d=await api(`${API}/admin/mass-cancel/preview`,{method:"POST",body:JSON.stringify(b)});
@@ -1741,7 +1755,7 @@ async function runThirdParty(clear){
   if(!clear&&!b.partner_name.trim()){er.textContent="Partner name required";er.style.display="block";return;}
   const d=await api(`${API}/admin/deliveries/third-party`,{method:"POST",body:JSON.stringify(b)});
   if(d.error){er.textContent=d.error;er.style.display="block";return;}
-  closeModal("thirdPartyModal");alert(d.message);await loadDeliveries();
+  closeModal("thirdPartyModal");alert(d.message);window.tpIds=null;const sa=document.getElementById("delSelAll");if(sa)sa.checked=false;await loadDeliveries();delSelChange();
 }
 
 // ===== Mass cancel =====
@@ -3528,6 +3542,8 @@ function openDetailEditModal() {
   <div class="modal-hd"><span class="modal-title">Third-party delivery (Porter etc.)</span><button class="modal-close" onclick="closeModal('thirdPartyModal')">&times;</button></div>
   <div class="modal-body">
     <div class="alert ae" id="tpErr"></div>
+    <div id="tpSelNote" style="display:none;background:var(--gl);color:var(--gd);padding:9px 12px;border-radius:10px;font-size:13px;font-weight:600;margin-bottom:10px;"></div>
+    <div id="tpFilters">
     <div class="frow">
       <div class="fg"><label class="fl">Date *</label><input type="date" class="fc" id="tpDate" onchange="tpPreview()"></div>
       <div class="fg"><label class="fl">Meals</label><div class="mc-checks"><label><input type="checkbox" class="tpMeal" value="breakfast" onchange="tpPreview()"> Breakfast</label><label><input type="checkbox" class="tpMeal" value="lunch" checked onchange="tpPreview()"> Lunch</label><label><input type="checkbox" class="tpMeal" value="dinner" onchange="tpPreview()"> Dinner</label></div></div>
@@ -3535,6 +3551,7 @@ function openDetailEditModal() {
     <div class="frow">
       <div class="fg"><label class="fl">Territory (optional)</label><select class="fc" id="tpTerr" onchange="tpFillKitchens();tpPreview()"><option value="">All territories</option></select></div>
       <div class="fg"><label class="fl">Kitchen (optional)</label><select class="fc" id="tpKit" onchange="tpPreview()"><option value="">All kitchens</option></select></div>
+    </div>
     </div>
     <div class="frow">
       <div class="fg"><label class="fl">Partner name *</label><input type="text" class="fc" id="tpName" placeholder="Porter / Dunzo / Rapido"></div>
