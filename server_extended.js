@@ -273,10 +273,16 @@ async function initDB() {
         `ALTER TABLE users ADD COLUMN IF NOT EXISTS territory_id INTEGER`,
         `ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by INTEGER`,
         `ALTER TABLE customers ADD COLUMN IF NOT EXISTS terms_accepted_version INTEGER DEFAULT 0`,
-        `ALTER TABLE customers ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`
+        `ALTER TABLE customers ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`,
+        `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS item_override BOOLEAN DEFAULT FALSE`,
+        `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS partner_name TEXT`,
+        `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS partner_phone TEXT`,
+        `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS partner_track_url TEXT`,
+        `ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS partner_cost NUMERIC`,
+        `ALTER TABLE kitchens ADD COLUMN IF NOT EXISTS phone TEXT`
     );
     for (const sql of alters) { try { await db.query(sql); } catch(e) {} }
-    // Hierarchy: a delivery boy's territory always equals his kitchen's territory
+    // Hierarchy: a delivery executive's territory always equals his kitchen's territory
     try { await db.query(`UPDATE delivery_boys d SET territory_id=k.territory_id FROM kitchens k WHERE d.kitchen_id=k.id AND d.territory_id IS DISTINCT FROM k.territory_id`); } catch(e) {}
     // Backfill: upcoming unassigned deliveries get the customer's default rider
     try { await db.query(`UPDATE deliveries d SET delivery_boy_id=c.delivery_boy_id, delivery_sequence=COALESCE(NULLIF(c.delivery_sequence,0),d.delivery_sequence)
@@ -318,12 +324,12 @@ async function initDB() {
         await db.query(`INSERT INTO users (name,email,password,phone,authority) VALUES ($1,$2,$3,$4,'kitchen_manager')`,
             ['Kitchen Manager', 'km@test.com', h, '9000000003']);
     }
-    // Seed demo delivery boy
+    // Seed demo delivery executive
     const dbu = await db.one(`SELECT id FROM users WHERE email=$1`, ['delivery@test.com']);
     if (!dbu) {
         const h = bcrypt.hashSync('delivery123', 10);
         await db.query(`INSERT INTO users (name,email,password,phone,authority) VALUES ($1,$2,$3,$4,'delivery_boy')`,
-            ['Demo Delivery Boy', 'delivery@test.com', h, '9000000005']);
+            ['Demo Delivery Executive', 'delivery@test.com', h, '9000000005']);
     } else if (!dbu.phone) {
         await db.query(`UPDATE users SET phone=$1 WHERE email=$2`, ['9000000005', 'delivery@test.com']);
     }
@@ -571,13 +577,13 @@ app.use('/api/kitchen', verifyToken, async (req, res, next) => {
         const boyId = req.body?.delivery_boy_id;
         if (boyId) {
             const b = await db.one(`SELECT 1 x FROM delivery_boys WHERE id=$1 AND kitchen_id=$2`, [parseInt(boyId), kid]);
-            if (!b) return res.status(403).json({ error: 'Delivery boy is not in your kitchen' });
+            if (!b) return res.status(403).json({ error: 'Delivery executive is not in your kitchen' });
         }
         if (req.path === '/assign/reorder') {
             for (const a of (req.body.assignments || [])) {
                 if (!a.delivery_boy_id) continue;
                 const b = await db.one(`SELECT 1 x FROM delivery_boys WHERE id=$1 AND kitchen_id=$2`, [parseInt(a.delivery_boy_id), kid]);
-                if (!b) return res.status(403).json({ error: 'Delivery boy is not in your kitchen' });
+                if (!b) return res.status(403).json({ error: 'Delivery executive is not in your kitchen' });
             }
         }
         next();
@@ -1884,7 +1890,7 @@ app.get('/api/admin/deliveries', verifyToken, async (req, res) => {
         res.json(await db.all(`
             SELECT d.*,c.name as customer_name,c.phone as customer_phone,c.address as customer_address,
                 c.diet_preference,k.name as kitchen_name,
-                mi.name as meal_item_name,mc.name as category_name,dbx.name as rider_name
+                mi.name as meal_item_name,mc.name as category_name,COALESCE(dbx.name, CASE WHEN d.partner_name IS NOT NULL THEN 'Third-party: '||d.partner_name END) as rider_name
             FROM deliveries d
             LEFT JOIN delivery_boys dbx ON d.delivery_boy_id=dbx.id
             LEFT JOIN customers c ON d.customer_id=c.id
@@ -1901,10 +1907,15 @@ app.put('/api/admin/deliveries/:id/status', verifyToken, async (req, res) => {
     try {
         const { status, delivery_agent, notes, delivery_boy_id } = req.body;
         const da = status === 'delivered' ? new Date().toISOString() : null;
+        if ('partner_name' in req.body) {
+            const pn = String(req.body.partner_name || '').trim() || null;
+            await db.query(`UPDATE deliveries SET partner_name=$1,partner_phone=$2,partner_track_url=$3,partner_cost=$4${pn ? ',delivery_boy_id=NULL' : ''} WHERE id=$5`,
+                [pn, pn ? (req.body.partner_phone || null) : null, pn ? (req.body.partner_track_url || null) : null, pn && req.body.partner_cost ? parseFloat(req.body.partner_cost) : null, req.params.id]);
+        }
         let agent = delivery_agent || null, dbid = null;
         if (delivery_boy_id) {
             const b = await db.one(`SELECT id,name FROM delivery_boys WHERE id=$1`, [parseInt(delivery_boy_id)]);
-            if (!b) return res.status(400).json({ error: 'Delivery boy not found' });
+            if (!b) return res.status(400).json({ error: 'Delivery executive not found' });
             dbid = b.id; agent = b.name;
         }
         await db.query(`UPDATE deliveries SET status=$1,delivery_agent=COALESCE($2,delivery_agent),delivery_boy_id=COALESCE($3,delivery_boy_id),notes=COALESCE($4,notes),delivered_at=COALESCE($5,delivered_at) WHERE id=$6`,
@@ -1915,7 +1926,7 @@ app.put('/api/admin/deliveries/:id/status', verifyToken, async (req, res) => {
 
 // ==================== HEALTH ====================
 
-// ==================== ADMIN: DELIVERY BOYS ====================
+// ==================== ADMIN: DELIVERY EXECUTIVES ====================
 
 app.get('/api/admin/delivery-boys/:id/customers', verifyToken, async (req, res) => {
     try {
@@ -1969,7 +1980,7 @@ app.post('/api/admin/delivery-boys', verifyToken, async (req, res) => {
         }
         const r = await db.one(`INSERT INTO delivery_boys (name,phone,email,kitchen_id,territory_id,vehicle_type,photo_base64,user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
             [name, phone||'', email||'', kitchen_id, kit.territory_id, vehicle_type||'bike', photo_base64||null, user_id]);
-        res.status(201).json({ message: 'Delivery boy created', id: r.id });
+        res.status(201).json({ message: 'Delivery executive created', id: r.id });
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -1996,7 +2007,7 @@ app.delete('/api/admin/delivery-boys/:id', verifyToken, async (req, res) => {
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Assign default delivery boy to customer
+// Assign default delivery executive to customer
 app.put('/api/admin/customers/:id/assign-db', verifyToken, async (req, res) => {
     try {
         const { delivery_boy_id, delivery_sequence } = req.body;
@@ -2016,7 +2027,7 @@ app.get('/api/kitchen/assign-board', verifyToken, reqKitchen, async (req, res) =
         const targetDate = date || new Date().toISOString().split('T')[0];
         const kid = parseInt(kitchen_id) || null;
 
-        // Get all delivery boys for this kitchen
+        // Get all delivery executives for this kitchen
         const boys = await db.all(`SELECT db.*,
             (SELECT COUNT(*)::int FROM deliveries d WHERE d.delivery_boy_id=db.id AND d.delivery_date=$1 AND d.is_sunday_skip=0 AND d.status!='skipped') as delivery_count
             FROM delivery_boys db WHERE db.kitchen_id=$2 AND db.status='active' ORDER BY db.name`,
@@ -2050,7 +2061,7 @@ app.get('/api/kitchen/assign-board', verifyToken, reqKitchen, async (req, res) =
     } catch(e) { console.error(e); res.status(500).json({ error: e.message }); }
 });
 
-// Reassign a delivery to a different delivery boy
+// Reassign a delivery to a different delivery executive
 app.put('/api/kitchen/assign/:deliveryId', verifyToken, reqKitchen, async (req, res) => {
     try {
         const { delivery_boy_id, delivery_sequence } = req.body;
@@ -2092,7 +2103,7 @@ app.post('/api/kitchen/assign/auto', verifyToken, reqKitchen, async (req, res) =
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
-// ==================== DELIVERY BOY PORTAL ====================
+// ==================== DELIVERY EXECUTIVE PORTAL ====================
 
 app.get('/api/delivery/profile', verifyToken, reqDelivery, async (req, res) => {
     try {
@@ -2101,7 +2112,7 @@ app.get('/api/delivery/profile', verifyToken, reqDelivery, async (req, res) => {
             LEFT JOIN kitchens k ON db.kitchen_id=k.id
             LEFT JOIN territories t ON db.territory_id=t.id
             WHERE db.user_id=$1`, [req.user.id]);
-        if (!db_row) return res.status(404).json({ error: 'Delivery boy profile not found' });
+        if (!db_row) return res.status(404).json({ error: 'Delivery executive profile not found' });
         res.json(db_row);
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -2205,11 +2216,11 @@ app.put('/api/kitchen/mark-ready/:date/:mealType', verifyToken, reqKitchen, asyn
             );
             for (const f of fresh) await notifyCustomer(f.customer_id, 'Food is ready \ud83c\udf71', `Your ${MEAL_LABEL[req.params.mealType]||req.params.mealType} is freshly prepared and will be handed to the rider shortly.`, 'ready');
         }
-        res.json({ message: `${req.params.mealType} marked ready — delivery boys can now see orders` });
+        res.json({ message: `${req.params.mealType} marked ready — delivery executives can now see orders` });
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// KM: get delivery boys in their kitchen
+// KM: get delivery executives in their kitchen
 app.get('/api/kitchen/delivery-boys', verifyToken, reqKitchen, async (req, res) => {
     try {
         const { kitchen_id } = req.query;
@@ -2404,25 +2415,63 @@ app.put('/api/customer/profile/full', verifyToken, reqCust, async (req, res) => 
     } catch(e) { res.status(400).json({ error: e.message }); }
 });
 
-// Customer: get today's delivery boy
+// Customer: get today's delivery executive
+async function todaysExecutive(customerId) {
+    const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    return db.one(`SELECT db.name, db.phone, db.photo_base64, db.vehicle_type, del.status, del.delivery_sequence,
+        del.partner_name, del.partner_phone, del.partner_track_url, del.kitchen_id
+        FROM deliveries del LEFT JOIN delivery_boys db ON del.delivery_boy_id=db.id
+        WHERE del.customer_id=$1 AND del.delivery_date=$2 AND del.is_sunday_skip=0 AND del.status!='skipped'
+          AND (del.delivery_boy_id IS NOT NULL OR del.partner_name IS NOT NULL)
+        ORDER BY (del.partner_name IS NOT NULL) DESC, del.id LIMIT 1`, [customerId, today]);
+}
 app.get('/api/customer/my-delivery-boy', verifyToken, reqCust, async (req, res) => {
     try {
         const c = await db.one(`SELECT * FROM customers WHERE user_id=$1`, [req.user.id]);
         if (!c) return res.status(404).json({ error: 'Not found' });
-        const today = new Date().toISOString().split('T')[0];
-        const d = await db.one(`SELECT db.name, db.phone, db.photo_base64, db.vehicle_type,
-            del.status, del.delivery_sequence
-            FROM deliveries del
-            JOIN delivery_boys db ON del.delivery_boy_id=db.id
-            WHERE del.customer_id=$1 AND del.delivery_date=$2 
-            AND del.is_sunday_skip=0
-            AND del.delivery_boy_id IS NOT NULL
-            LIMIT 1`, [c.id, today]);
-        res.json(d || null);
+        const d = await todaysExecutive(c.id);
+        if (!d) return res.json(null);
+        const k = d.kitchen_id ? await db.one(`SELECT phone FROM kitchens WHERE id=$1`, [d.kitchen_id]) : null;
+        res.json({ ...d, kitchen_phone: k?.phone || null });
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Fix: delivery boys API — include kitchen filter for admin dropdown
+app.get('/api/customer/support-contacts', verifyToken, reqCust, async (req, res) => {
+    try {
+        const c = await db.one(`SELECT * FROM customers WHERE user_id=$1`, [req.user.id]);
+        if (!c) return res.status(404).json({ error: 'Not found' });
+        const rows = await db.all(`SELECT key,value FROM system_settings WHERE key IN ('support_phone','support_whatsapp','support_hours')`).catch(() => []);
+        const st = {}; rows.forEach(r => st[r.key] = r.value);
+        const k = await db.one(`SELECT k.name,k.phone FROM kitchens k WHERE k.id=(SELECT kitchen_id FROM orders WHERE customer_id=$1 AND kitchen_id IS NOT NULL AND order_status IN ('active','paused') ORDER BY created_at DESC LIMIT 1)`, [c.id]).catch(() => null);
+        const ex = await todaysExecutive(c.id).catch(() => null);
+        res.json({
+            kitchen_name: k?.name || null, kitchen_phone: k?.phone || null,
+            delivery_boy_name: ex ? (ex.partner_name ? ex.partner_name + ' (partner)' : ex.name) : null,
+            delivery_boy_phone: ex ? (ex.partner_name ? ex.partner_phone : ex.phone) : null,
+            support_phone: st.support_phone || null, support_whatsapp: st.support_whatsapp || null, support_hours: st.support_hours || null
+        });
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/customer/meal-item/:id', verifyToken, reqCust, async (req, res) => {
+    try {
+        const m = await db.one(`SELECT name as meal_item_name, description, calories, proteins, carbs, fiber, image_base64, ingredients, allergy_info FROM meal_items WHERE id=$1`, [parseInt(req.params.id)]);
+        res.json(m || {});
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/customer/change-password', verifyToken, reqCust, async (req, res) => {
+    try {
+        const { current_password, new_password } = req.body;
+        if (!new_password || String(new_password).length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters' });
+        const u = await db.one(`SELECT password FROM users WHERE id=$1`, [req.user.id]);
+        if (!u || !bcrypt.compareSync(String(current_password || ''), u.password)) return res.status(400).json({ error: 'Current password is wrong' });
+        await db.query(`UPDATE users SET password=$1 WHERE id=$2`, [bcrypt.hashSync(String(new_password), 10), req.user.id]);
+        res.json({ message: 'Password changed' });
+    } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// Fix: delivery executives API — include kitchen filter for admin dropdown
 app.get('/api/admin/delivery-boys-by-kitchen', verifyToken, async (req, res) => {
     try {
         const { kitchen_id } = req.query;
@@ -2612,6 +2661,7 @@ app.put('/api/admin/kitchens/:id', verifyToken, async (req, res) => {
         const { name, address, capacity, status, territory_id } = req.body;
         await db.query(`UPDATE kitchens SET name=COALESCE($1,name),address=COALESCE($2,address),capacity=COALESCE($3,capacity),status=COALESCE($4,status),territory_id=COALESCE($5,territory_id) WHERE id=$6`,
             [name||null, address||null, capacity||null, status||null, territory_id ? parseInt(territory_id) : null, req.params.id]);
+        if ('phone' in req.body) await db.query(`UPDATE kitchens SET phone=$1 WHERE id=$2`, [String(req.body.phone || '').trim() || null, req.params.id]);
         if (territory_id) await db.query(`UPDATE delivery_boys SET territory_id=$1 WHERE kitchen_id=$2`, [parseInt(territory_id), req.params.id]);
         res.json({ message: 'Updated' });
     } catch(e) { res.status(400).json({ error: e.message }); }
@@ -2620,7 +2670,7 @@ app.delete('/api/admin/kitchens/:id', verifyToken, async (req, res) => {
     try {
         const id = parseInt(req.params.id);
         const b = await db.one(`SELECT COUNT(*)::int n FROM delivery_boys WHERE kitchen_id=$1 AND status='active'`, [id]);
-        if (b.n > 0) return res.status(400).json({ error: `Reassign or remove its ${b.n} delivery boy${b.n>1?'s':''} first` });
+        if (b.n > 0) return res.status(400).json({ error: `Reassign or remove its ${b.n} delivery executive${b.n>1?'s':''} first` });
         const u = await db.one(`SELECT COUNT(*)::int n FROM users WHERE kitchen_id=$1 AND status<>'inactive'`, [id]).catch(() => ({ n: 0 }));
         if (u.n > 0) return res.status(400).json({ error: `${u.n} kitchen user(s) are assigned to it - unassign them first` });
         const p = await db.one(`SELECT COUNT(*)::int n FROM deliveries WHERE kitchen_id=$1 AND status='pending'`, [id]);
@@ -2907,6 +2957,66 @@ app.use((req, res, next) => {
 });
 
 
+// ==================== CHANGE A DAY'S DISH / THIRD-PARTY DELIVERY ====================
+async function changeItemSelect(req) {
+    const rows = await massCancelSelect(req);
+    const from = req.body.from_item_id ? parseInt(req.body.from_item_id) : null;
+    return from ? rows.filter(r => r.meal_item_id === from) : rows;
+}
+app.post('/api/admin/deliveries/change-item/preview', verifyToken, async (req, res) => {
+    try {
+        const rows = await massCancelSelect(req);
+        const by = {}; rows.forEach(r => { const k = r.meal_item_id || 0; by[k] = (by[k] || 0) + 1; });
+        const ids = Object.keys(by).map(Number).filter(Boolean);
+        const names = ids.length ? await db.all(`SELECT id,name FROM meal_items WHERE id=ANY($1)`, [ids]) : [];
+        const items = Object.keys(by).map(k => ({ id: +k || null, name: names.find(n => n.id === +k)?.name || 'No dish set', count: by[k] }));
+        const sel = await changeItemSelect(req);
+        res.json({ total: sel.length, customers: new Set(sel.map(r => r.customer_id)).size, items });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/admin/deliveries/change-item', verifyToken, async (req, res) => {
+    try {
+        const { to_item_id, notify, date } = req.body;
+        if (!to_item_id) return res.status(400).json({ error: 'Pick the new dish' });
+        const item = await db.one(`SELECT id,name FROM meal_items WHERE id=$1`, [parseInt(to_item_id)]);
+        if (!item) return res.status(400).json({ error: 'Dish not found' });
+        const rows = await changeItemSelect(req);
+        if (!rows.length) return res.json({ message: 'No pending deliveries matched', changed: 0 });
+        for (const d of rows) await db.query(`UPDATE deliveries SET meal_item_id=$1,item_override=TRUE WHERE id=$2 AND status='pending'`, [item.id, d.id]);
+        if (notify !== false) {
+            const seen = new Set();
+            for (const d of rows) {
+                const key = d.customer_id + '|' + d.meal_type; if (seen.has(key)) continue; seen.add(key);
+                await notifyCustomer(d.customer_id, 'Menu update', `Your ${MEAL_LABEL[d.meal_type] || 'meal'} on ${date} is now ${item.name}.`, 'info');
+            }
+        }
+        res.json({ message: `Changed ${rows.length} deliveries to ${item.name}`, changed: rows.length });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/admin/deliveries/third-party', verifyToken, async (req, res) => {
+    try {
+        const { partner_name, partner_phone, track_url, cost, notify, clear, date } = req.body;
+        const rows = await massCancelSelect(req);
+        if (!rows.length) return res.json({ message: 'No pending deliveries matched', changed: 0 });
+        if (clear) {
+            await db.query(`UPDATE deliveries SET partner_name=NULL,partner_phone=NULL,partner_track_url=NULL,partner_cost=NULL WHERE id=ANY($1)`, [rows.map(r => r.id)]);
+            return res.json({ message: `Third-party removed from ${rows.length} deliveries`, changed: rows.length });
+        }
+        if (!partner_name || !String(partner_name).trim()) return res.status(400).json({ error: 'Partner name required' });
+        const each = cost ? Math.round(parseFloat(cost) / rows.length * 100) / 100 : null;
+        await db.query(`UPDATE deliveries SET partner_name=$1,partner_phone=$2,partner_track_url=$3,partner_cost=$4,delivery_boy_id=NULL WHERE id=ANY($5)`,
+            [String(partner_name).trim(), partner_phone || null, track_url || null, each, rows.map(r => r.id)]);
+        if (notify !== false) {
+            const seen = new Set();
+            for (const d of rows) {
+                const key = d.customer_id + '|' + d.meal_type; if (seen.has(key)) continue; seen.add(key);
+                await notifyCustomer(d.customer_id, 'Delivery partner', `Your ${MEAL_LABEL[d.meal_type] || 'meal'} on ${date} will be delivered by ${String(partner_name).trim()}` + (partner_phone ? ` (${partner_phone})` : '') + '.', 'info');
+            }
+        }
+        res.json({ message: `${rows.length} deliveries assigned to ${String(partner_name).trim()}`, changed: rows.length });
+    } catch(e) { res.status(400).json({ error: e.message }); }
+});
+
 // ==================== SYSTEM SETTINGS ====================
 app.get('/api/admin/settings', verifyToken, async (req, res) => {
     try {
@@ -2929,6 +3039,7 @@ app.get('/api/admin/settings', verifyToken, async (req, res) => {
             dinner_show: s.dinner_show || '13:00',
             terms_and_conditions: s.terms_and_conditions || '',
             terms_version: parseInt(s.terms_version || '0'),
+            support_phone: s.support_phone || '', support_whatsapp: s.support_whatsapp || '', support_hours: s.support_hours || '',
         });
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -2938,7 +3049,7 @@ app.post('/api/admin/settings', verifyToken, async (req, res) => {
         await db.query(`CREATE TABLE IF NOT EXISTS system_settings (
             key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ DEFAULT NOW()
         )`);
-        const fields = ['breakfast_time','lunch_time','dinner_time','breakfast_deadline','lunch_deadline','dinner_deadline','breakfast_show','lunch_show','dinner_show','veg_weekdays'];
+        const fields = ['breakfast_time','lunch_time','dinner_time','breakfast_deadline','lunch_deadline','dinner_deadline','breakfast_show','lunch_show','dinner_show','veg_weekdays','support_phone','support_whatsapp','support_hours'];
         for (const key of fields) {
             if (req.body[key] !== undefined) {
                 await db.query(`INSERT INTO system_settings (key, value) VALUES ($1, $2)
@@ -2965,7 +3076,8 @@ app.post('/api/admin/resync-schedules', verifyToken, async (req, res) => {
         const vw = await getVegWeekdays();
         const rows = await db.all(`SELECT d.id, d.delivery_date, d.meal_type, o.plan_id, c.diet_preference
             FROM deliveries d JOIN orders o ON d.order_id=o.id JOIN customers c ON d.customer_id=c.id
-            WHERE d.status='pending' AND o.order_status IN ('active','paused') AND d.delivery_date>=CURRENT_DATE`);
+            WHERE d.status='pending' AND o.order_status IN ('active','paused') AND d.delivery_date>=CURRENT_DATE
+              AND COALESCE(d.item_override,false)=false`);
         const plans = {}; let n = 0;
         for (const r of rows) {
             if (!plans[r.plan_id]) plans[r.plan_id] = await db.one(`SELECT * FROM subscription_plans WHERE id=$1`, [r.plan_id]);
@@ -3131,7 +3243,7 @@ app.post('/api/admin/reset-password', verifyToken, async (req, res) => {
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// ==================== EDIT DELIVERY BOY ====================
+// ==================== EDIT DELIVERY EXECUTIVE ====================
 app.put('/api/admin/delivery-boys/:id', verifyToken, async (req, res) => {
     try {
         const { name, phone, kitchen_id, territory_id, vehicle_type } = req.body;
@@ -3248,10 +3360,10 @@ app.get('/api/admin/fix-coordinates', verifyToken, async (req, res) => {
 // ================================================================
 //  LIVE DELIVERY TRACKING (FEATURE_LIVE_TRACKING)
 // ================================================================
-// In-memory store — latest position per delivery boy user_id
+// In-memory store — latest position per delivery executive user_id
 const riderLocations = {};
 
-// Delivery boy posts location (called silently from app every 30s)
+// Delivery executive posts location (called silently from app every 30s)
 app.post('/api/delivery/location', verifyToken, async (req, res) => {
     try {
         const { lat, lng, accuracy } = req.body;
@@ -3277,7 +3389,7 @@ app.post('/api/delivery/location', verifyToken, async (req, res) => {
     } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Delivery boy clears location on logout
+// Delivery executive clears location on logout
 app.delete('/api/delivery/location', verifyToken, async (req, res) => {
     delete riderLocations[req.user.id];
     res.json({ ok: true });

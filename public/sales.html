@@ -156,7 +156,7 @@ tbody tr:hover{background:var(--bg);}
         <input type="text" class="fc" id="custSearch" placeholder="Search by name or phone..." oninput="searchCustomers()">
       </div>
       <div class="card"><div class="tbl-wrap"><table>
-        <thead><tr><th>Name</th><th>Phone</th><th>Diet</th><th>Plan</th><th>Status</th><th>Delivery Boy</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Phone</th><th>Diet</th><th>Plan</th><th>Status</th><th>Delivery Executive</th><th></th></tr></thead>
         <tbody id="custBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody>
       </table></div></div>
     </div>
@@ -215,7 +215,7 @@ tbody tr:hover{background:var(--bg);}
         <div class="stat-card"><div class="stat-val" style="color:var(--red)" id="sSSkipped">0</div><div class="stat-lbl">Skipped</div></div>
       </div>
       <div class="card"><div class="tbl-wrap"><table>
-        <thead><tr><th>Customer</th><th>Phone</th><th>Plan</th><th>Item</th><th>Delivery Boy</th><th>Kitchen</th><th>Status</th></tr></thead>
+        <thead><tr><th>Customer</th><th>Phone</th><th>Plan</th><th>Item</th><th>Delivery Executive</th><th>Kitchen</th><th>Status</th></tr></thead>
         <tbody id="statusBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody>
       </table></div></div>
     </div>
@@ -339,7 +339,7 @@ tbody tr:hover{background:var(--bg);}
     <div class="fg"><label class="fl">Delivery Instructions</label><textarea class="fc" id="ecInstructions" rows="2"></textarea></div>
     <div class="sdiv">Delivery Assignment</div>
     <div class="frow">
-      <div class="fg"><label class="fl">Assigned Delivery Boy</label><select class="fc" id="ecDeliveryBoy"><option value="">Not assigned</option></select></div>
+      <div class="fg"><label class="fl">Assigned Delivery Executive</label><select class="fc" id="ecDeliveryBoy"><option value="">Not assigned</option></select></div>
     </div>
     <button class="btn btn-p" style="width:100%;justify-content:center;" onclick="saveEditCustomer()"><i class="fas fa-save"></i> Save Changes</button>
   </div>
@@ -519,7 +519,7 @@ async function openEditCustomer(id) {
   // Health conditions chips
   const hcs = (c.health_conditions||"").split(",");
   document.querySelectorAll("[data-h]").forEach(ch=>{ch.classList.toggle("on",hcs.includes(ch.dataset.h));});
-  // Load delivery boys for territory
+  // Load delivery executives for territory
   await loadDeliveryBoysForEdit(c.kitchen_id||null);
   document.getElementById("ecDeliveryBoy").value = c.delivery_boy_id||"";
   openModal("editCustModal");
@@ -529,7 +529,7 @@ async function loadDeliveryBoysForEdit(kitchenId) {
   const sel = document.getElementById("ecDeliveryBoy");
   sel.innerHTML = "<option value=''>Not assigned</option>";
   if (!kitchenId) {
-    // Load all delivery boys
+    // Load all delivery executives
     try {
       const data = await api(`${API}/admin/delivery-boys`);
       (data||[]).forEach(db=>{const o=document.createElement("option");o.value=db.id;o.text=`${db.name} (${db.kitchen_name||"?"})`;sel.appendChild(o);});

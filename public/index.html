@@ -224,7 +224,7 @@ select[multiple].fc{height:120px;}
       <div class="sb-sec">Infrastructure</div>
       <button class="sb-item" onclick="showPage('territories',this)"><i class="fas fa-map-marker-alt"></i> Territories</button>
       <button class="sb-item" onclick="showPage('kitchens',this)"><i class="fas fa-store"></i> Kitchens</button>
-      <button class="sb-item" onclick="showPage('deliveryboys',this)"><i class="fas fa-motorcycle"></i> Delivery Boys</button>
+      <button class="sb-item" onclick="showPage('deliveryboys',this)"><i class="fas fa-motorcycle"></i> Delivery Executives</button>
       <button class="sb-item" onclick="showPage('managers',this)"><i class="fas fa-user-shield"></i> Managers</button>
       <button class="sb-item" onclick="showPage('settings',this)"><i class="fas fa-cog"></i> Settings</button>
     </nav>
@@ -407,7 +407,7 @@ select[multiple].fc{height:120px;}
       <div id="page-territories" class="page">
         <div class="sec-hd"><span class="sec-title">States &amp; Territories</span><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-o" onclick="openState()"><i class="fas fa-plus"></i> Add State</button><button class="btn btn-g" onclick="openModal('terrModal')"><i class="fas fa-plus"></i> Add Territory</button></div></div>
         <div class="alert as" id="terrOk"></div><div class="alert ae" id="terrErr"></div>
-        <div class="card hier-note"><b>Structure:</b> State &rarr; Territory &rarr; Kitchens &rarr; Delivery boys. A state holds many territories; a territory holds many kitchens.</div>
+        <div class="card hier-note"><b>Structure:</b> State &rarr; Territory &rarr; Kitchens &rarr; Delivery executives. A state holds many territories; a territory holds many kitchens.</div>
         <div class="card"><div class="tbl-wrap"><table><thead><tr><th>State</th><th>Territory</th><th>Kitchens</th><th>Description</th><th></th></tr></thead>
         <tbody id="terrBody"><tr><td colspan="5" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
         <div class="sec-hd" style="margin-top:22px;"><span class="sec-title">States</span></div>
@@ -434,7 +434,7 @@ select[multiple].fc{height:120px;}
         <div class="alert as" id="custOk"></div><div class="alert ae" id="custErr"></div>
         <div id="custAlertBanner" style="display:none;background:#fef9c3;border:1px solid #fde68a;border-radius:9px;padding:11px 14px;margin-bottom:12px;font-size:13px;font-weight:600;color:#92400e;gap:8px;align-items:center;"></div>
         <div class="card"><div class="tbl-wrap"><table>
-          <thead><tr><th>Name</th><th>Diet</th><th>Status</th><th>Plan</th><th>Delivery Boy</th><th>Territory</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Diet</th><th>Status</th><th>Plan</th><th>Delivery Executive</th><th>Territory</th><th></th></tr></thead>
           <tbody id="custBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody>
         </table></div></div>
       </div>
@@ -445,7 +445,7 @@ select[multiple].fc{height:120px;}
         <tbody id="orderBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
       <div id="page-deliveries" class="page">
-        <div class="sec-hd"><span class="sec-title">Deliveries</span><button class="btn btn-red" onclick="openMassCancel()"><i class="fas fa-ban"></i> Cancel a day</button></div>
+        <div class="sec-hd"><span class="sec-title">Deliveries</span><span style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-g" onclick="openChangeDish()"><i class="fas fa-exchange-alt"></i> Change dish</button><button class="btn btn-o" onclick="openThirdParty()"><i class="fas fa-motorcycle"></i> Third-party delivery</button><button class="btn btn-red" onclick="openMassCancel()"><i class="fas fa-ban"></i> Cancel a day</button></span></div>
         <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
           <input type="date" class="fc" id="delDate" style="width:180px;" onchange="loadDeliveries()">
           <select class="fc" id="delStatus" style="width:160px;" onchange="loadDeliveries()">
@@ -457,9 +457,9 @@ select[multiple].fc{height:120px;}
         <tbody id="delBody"><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table></div></div>
       </div>
 
-      <!-- DELIVERY BOYS -->
+      <!-- DELIVERY EXECUTIVES -->
       <div id="page-deliveryboys" class="page">
-        <div class="sec-hd"><span class="sec-title">Delivery Boys</span><button class="btn btn-g" onclick="openModal('dbModal')"><i class="fas fa-plus"></i> Add Delivery Boy</button></div>
+        <div class="sec-hd"><span class="sec-title">Delivery Executives</span><button class="btn btn-g" onclick="openModal('dbModal')"><i class="fas fa-plus"></i> Add Delivery Executive</button></div>
         <div class="alert as" id="dbOk"></div><div class="alert ae" id="dbErr"></div>
         <div class="card"><div class="tbl-wrap"><table>
           <thead><tr><th>Photo</th><th>Name</th><th>Phone</th><th>Kitchen</th><th>Territory</th><th>Vehicle</th><th>Customers</th><th></th></tr></thead>
@@ -513,6 +513,9 @@ select[multiple].fc{height:120px;}
           </div>
           <div class="frow">
             <div class="fg"><label class="fl">Breakfast Skip Deadline</label><input type="time" class="fc" id="settBreakfastDeadline" value="07:00"></div>
+            <div class="fg"><label class="fl">Customer Support Phone (shown in customer app)</label><input type="text" class="fc" id="settSupportPhone" inputmode="numeric"></div>
+            <div class="fg"><label class="fl">Support WhatsApp number</label><input type="text" class="fc" id="settSupportWa" inputmode="numeric"></div>
+            <div class="fg"><label class="fl">Support hours</label><input type="text" class="fc" id="settSupportHours" placeholder="e.g. 8 AM - 8 PM, Mon-Sat"></div>
             <div class="fg"><label class="fl">Lunch Skip Deadline</label><input type="time" class="fc" id="settLunchDeadline" value="10:00"></div>
             <div class="fg"><label class="fl">Dinner Skip Deadline</label><input type="time" class="fc" id="settDinnerDeadline" value="15:00"></div>
           </div>
@@ -708,9 +711,9 @@ select[multiple].fc{height:120px;}
   </div>
 </div></div>
 
-<!-- EDIT DELIVERY BOY MODAL -->
+<!-- EDIT DELIVERY EXECUTIVE MODAL -->
 <div class="modal-bg" id="editDbModal"><div class="modal-box">
-  <div class="modal-hd"><span class="modal-title">Edit Delivery Boy</span><button class="modal-close" onclick="closeModal('editDbModal')">&times;</button></div>
+  <div class="modal-hd"><span class="modal-title">Edit Delivery Executive</span><button class="modal-close" onclick="closeModal('editDbModal')">&times;</button></div>
   <div class="modal-body">
     <input type="hidden" id="editDbId">
     <input type="hidden" id="editDbUserId">
@@ -1028,6 +1031,8 @@ select[multiple].fc{height:120px;}
       <select class="fc" id="delStat"><option value="pending">Pending</option><option value="delivered">Delivered</option><option value="skipped">Skipped</option></select>
     </div>
     <div class="fg"><label class="fl">Delivery Agent</label><select class="fc" id="delAgent"><option value="">— Not assigned —</option></select></div>
+    <div class="fg"><label class="fl">Third-party partner (Porter etc.) — leave empty for our executive</label><input type="text" class="fc" id="delPartner" placeholder="Partner name"></div>
+    <div class="frow"><div class="fg"><label class="fl">Partner phone</label><input type="text" class="fc" id="delPartnerPhone" inputmode="numeric"></div><div class="fg"><label class="fl">Tracking link</label><input type="text" class="fc" id="delPartnerTrack"></div></div>
     <div class="fg"><label class="fl">Notes</label><input type="text" class="fc" id="delNotes"></div>
     <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="updateDelivery()">Update</button>
   </div>
@@ -1666,11 +1671,14 @@ async function loadDeliveries(){
   try{
     const data=await api(url);const body=document.getElementById("delBody");
     if(!data?.length){body.innerHTML="<tr><td colspan='8'><div class='empty'><i class='fas fa-truck'></i><p>No deliveries found</p></div></td></tr>";return;}
+    window.lastDeliveries=data;
     body.innerHTML=data.map(d=>`<tr><td>${fmtDate(d.delivery_date)}</td><td><strong>${d.customer_name||"?"}</strong><div style="font-size:11px;color:var(--muted)">${d.customer_phone||""}</div></td><td><span class="badge bgr">${d.meal_type}</span></td><td>${d.meal_item_name||"<span style='color:var(--muted);font-size:12px;'>Not assigned</span>"}</td><td>${d.kitchen_name||"?"}</td><td>${d.rider_name||d.delivery_agent||"<span style='color:var(--muted);font-size:12px;'>Unassigned</span>"}</td><td>${delBadge(d.status)}</td><td><button class="btn btn-o btn-sm" onclick="openDelEdit(${d.id},'${d.status}',${d.delivery_boy_id||0},${d.kitchen_id||0})"><i class="fas fa-edit"></i></button></td></tr>`).join("");
   }catch(e){}
 }
 async function openDelEdit(id,status,dbId,kitchenId){
   document.getElementById("delId").value=id;document.getElementById("delStat").value=status;document.getElementById("delNotes").value="";
+  const _cur=(window.lastDeliveries||[]).find(x=>x.id==id)||{};
+  document.getElementById("delPartner").value=_cur.partner_name||"";document.getElementById("delPartnerPhone").value=_cur.partner_phone||"";document.getElementById("delPartnerTrack").value=_cur.partner_track_url||"";
   const sel=document.getElementById("delAgent");sel.innerHTML='<option value="">Loading...</option>';openModal("delModal");
   try{
     let list=await api(`${API}/admin/delivery-boys`+(kitchenId?`?kitchen_id=${kitchenId}`:""));
@@ -1679,6 +1687,61 @@ async function openDelEdit(id,status,dbId,kitchenId){
     sel.innerHTML='<option value="">— Not assigned —</option>'+list.map(b=>`<option value="${b.id}">${b.name}${b.phone?" · "+b.phone:""}</option>`).join("");
     sel.value=dbId?String(dbId):"";
   }catch(e){sel.innerHTML='<option value="">Could not load delivery agents</option>';}
+}
+
+// ===== Change a day's dish =====
+function cdFillKitchens(){const t=document.getElementById("cdTerr").value;document.getElementById("cdKit").innerHTML="<option value=''>All kitchens</option>"+kitchens.filter(k=>!t||k.territory_id==t).map(k=>`<option value="${k.id}">${esc2(k.name)}</option>`).join("");}
+async function openChangeDish(){
+  document.getElementById("cdDate").value=document.getElementById("delDate").value||new Date().toISOString().slice(0,10);
+  document.getElementById("cdErr").style.display="none";
+  document.getElementById("cdTerr").innerHTML="<option value=''>All territories</option>"+territories.map(t=>`<option value="${t.id}">${esc2(t.name)}</option>`).join("");
+  cdFillKitchens();
+  if(!window.allMealItems||!window.allMealItems.length){try{const m=await api(`${API}/admin/meal-items`);if(Array.isArray(m))window.allMealItems=m;}catch(e){}}
+  document.getElementById("cdTo").innerHTML="<option value=''>— Select dish —</option>"+(window.allMealItems||[]).map(m=>`<option value="${m.id}">${esc2(m.name)}</option>`).join("");
+  openModal("changeDishModal");cdPreview();
+}
+function cdBody(){return{date:document.getElementById("cdDate").value,meal_types:[document.getElementById("cdMeal").value],territory_id:document.getElementById("cdTerr").value||null,kitchen_id:document.getElementById("cdKit").value||null,from_item_id:document.getElementById("cdFrom").value||null};}
+async function cdPreview(keepFrom){
+  const b=cdBody(),box=document.getElementById("cdPrev");
+  if(!b.date){box.textContent="Pick a date.";return;}
+  const prevFrom=b.from_item_id;if(!keepFrom)b.from_item_id=null;
+  const d=await api(`${API}/admin/deliveries/change-item/preview`,{method:"POST",body:JSON.stringify(b)});
+  if(d.error){box.textContent=d.error;return;}
+  if(!keepFrom){const sel=document.getElementById("cdFrom");sel.innerHTML="<option value=''>All dishes</option>"+(d.items||[]).filter(i=>i.id).map(i=>`<option value="${i.id}">${esc2(i.name)} (${i.count})</option>`).join("");sel.value=prevFrom&&(d.items||[]).some(i=>i.id==prevFrom)?prevFrom:"";}
+  const d2=keepFrom?d:(document.getElementById("cdFrom").value?await api(`${API}/admin/deliveries/change-item/preview`,{method:"POST",body:JSON.stringify(cdBody())}):d);
+  box.textContent=`${d2.total} pending deliveries · ${d2.customers} customers will be changed.`;
+}
+async function runChangeDish(){
+  const b=cdBody();b.to_item_id=document.getElementById("cdTo").value;b.notify=document.getElementById("cdNotify").checked;
+  const er=document.getElementById("cdErr");er.style.display="none";
+  if(!b.to_item_id){er.textContent="Pick the new dish";er.style.display="block";return;}
+  const d=await api(`${API}/admin/deliveries/change-item`,{method:"POST",body:JSON.stringify(b)});
+  if(d.error){er.textContent=d.error;er.style.display="block";return;}
+  closeModal("changeDishModal");alert(d.message);await loadDeliveries();
+}
+
+// ===== Third-party delivery =====
+function tpFillKitchens(){const t=document.getElementById("tpTerr").value;document.getElementById("tpKit").innerHTML="<option value=''>All kitchens</option>"+kitchens.filter(k=>!t||k.territory_id==t).map(k=>`<option value="${k.id}">${esc2(k.name)}</option>`).join("");}
+function openThirdParty(){
+  document.getElementById("tpDate").value=document.getElementById("delDate").value||new Date().toISOString().slice(0,10);
+  document.getElementById("tpErr").style.display="none";
+  document.getElementById("tpTerr").innerHTML="<option value=''>All territories</option>"+territories.map(t=>`<option value="${t.id}">${esc2(t.name)}</option>`).join("");
+  tpFillKitchens();openModal("thirdPartyModal");tpPreview();
+}
+function tpBody(){return{date:document.getElementById("tpDate").value,meal_types:[...document.querySelectorAll(".tpMeal:checked")].map(x=>x.value),territory_id:document.getElementById("tpTerr").value||null,kitchen_id:document.getElementById("tpKit").value||null};}
+async function tpPreview(){
+  const b=tpBody(),box=document.getElementById("tpPrev");
+  if(!b.date||!b.meal_types.length){box.textContent="Pick a date and at least one meal.";return;}
+  const d=await api(`${API}/admin/mass-cancel/preview`,{method:"POST",body:JSON.stringify(b)});
+  box.textContent=d.error||`${d.total} pending deliveries · ${d.customers} customers selected.`;
+}
+async function runThirdParty(clear){
+  const b=tpBody(),er=document.getElementById("tpErr");er.style.display="none";
+  b.clear=!!clear;b.partner_name=document.getElementById("tpName").value;b.partner_phone=document.getElementById("tpPhone").value;b.track_url=document.getElementById("tpTrack").value;b.cost=document.getElementById("tpCost").value||null;b.notify=document.getElementById("tpNotify").checked;
+  if(!clear&&!b.partner_name.trim()){er.textContent="Partner name required";er.style.display="block";return;}
+  const d=await api(`${API}/admin/deliveries/third-party`,{method:"POST",body:JSON.stringify(b)});
+  if(d.error){er.textContent=d.error;er.style.display="block";return;}
+  closeModal("thirdPartyModal");alert(d.message);await loadDeliveries();
 }
 
 // ===== Mass cancel =====
@@ -1711,7 +1774,7 @@ async function runMassCancel(){
   closeModal("massCancelModal");alert(d.message);document.getElementById("delDate").value=body.date;loadDeliveries();
 }
 
-// ===== Delivery boy -> who is he delivering to =====
+// ===== Delivery executive -> who is he delivering to =====
 let _rc=null,_rcId=0;
 function openRiderCustomers(id,name){_rcId=id;document.getElementById("rcTitle").textContent="\ud83c\udfcd\ufe0f "+name;document.getElementById("rcDate").value=new Date(new Date().getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);openModal("riderCustModal");rcReload();}
 async function rcReload(){
@@ -1732,7 +1795,7 @@ function rcTab(m){
 }
 async function updateDelivery(){
   const id=document.getElementById("delId").value;
-  const d=await api(`${API}/admin/deliveries/${id}/status`,{method:"PUT",body:JSON.stringify({status:document.getElementById("delStat").value,delivery_boy_id:document.getElementById("delAgent").value||null,notes:document.getElementById("delNotes").value})});
+  const d=await api(`${API}/admin/deliveries/${id}/status`,{method:"PUT",body:JSON.stringify({status:document.getElementById("delStat").value,delivery_boy_id:document.getElementById("delAgent").value||null,partner_name:document.getElementById("delPartner").value,partner_phone:document.getElementById("delPartnerPhone").value,partner_track_url:document.getElementById("delPartnerTrack").value,notes:document.getElementById("delNotes").value})});
   if(d.error){alert(d.error);return;}closeModal("delModal");await loadDeliveries();
 }
 // ===== CAT PICKER & PLAN MENU GENERATOR =====
@@ -2152,13 +2215,13 @@ function updateDeliveryCalc() {
 }
 // ===== END NEW PLAN MENU FUNCTIONS =====
 
-// ===== DELIVERY BOYS =====
+// ===== DELIVERY EXECUTIVES =====
 async function loadDeliveryBoys() {
   try {
     const data = await api(`${API}/admin/delivery-boys`);
     const body = document.getElementById("dbBody");
     if (!data?.length) {
-      body.innerHTML = "<tr><td colspan='8'><div class='empty'><i class='fas fa-motorcycle'></i><p>No delivery boys yet. Click Add Delivery Boy to get started.</p></div></td></tr>";
+      body.innerHTML = "<tr><td colspan='8'><div class='empty'><i class='fas fa-motorcycle'></i><p>No delivery executives yet. Click Add Delivery Executive to get started.</p></div></td></tr>";
       return;
     }
     body.innerHTML = data.map(d => {
@@ -2217,7 +2280,7 @@ async function addDeliveryBoy() {
   };
   const d = await api(`${API}/admin/delivery-boys`,{method:"POST",body:JSON.stringify(body)});
   if (d.error) { showErr2("dbErr",d.error); return; }
-  showOk("dbOk","✅ Delivery boy created!");
+  showOk("dbOk","✅ Delivery executive created!");
   closeModal("dbModal");
   ["dbName","dbPhone","dbEmail","dbPassword","dbPhotoB64"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
   document.getElementById("dbCreateLogin").checked=false;
@@ -2227,13 +2290,13 @@ async function addDeliveryBoy() {
 }
 
 async function deleteDeliveryBoy(id) {
-  if (!confirm("Remove this delivery boy?")) return;
+  if (!confirm("Remove this delivery executive?")) return;
   await api(`${API}/admin/delivery-boys/${id}`,{method:"DELETE"});
   await loadDeliveryBoys();
 }
-// ===== END DELIVERY BOYS =====
+// ===== END DELIVERY EXECUTIVES =====
 
-// ===== EDIT DELIVERY BOY =====
+// ===== EDIT DELIVERY EXECUTIVE =====
 let editDbId = null;
 function openEditDeliveryBoy(id, name, phone, vehicle, kitchen_id, territory_id, user_id) {
   editDbId = id;
@@ -2273,7 +2336,7 @@ async function saveEditDeliveryBoy() {
   };
   const d = await api(`${API}/admin/delivery-boys/${id}`, {method:'PUT', body:JSON.stringify(body)});
   if (d.error) { showErr2('dbErr', d.error); return; }
-  showOk('dbOk', '✅ Delivery boy updated!');
+  showOk('dbOk', '✅ Delivery executive updated!');
   closeModal('editDbModal');
   await loadDeliveryBoys();
 }
@@ -2283,6 +2346,9 @@ async function loadSettings() {
   try {
     const s = await api(`${API}/admin/settings`);
     document.getElementById('settTerms').value = s.terms_and_conditions || '';
+    document.getElementById('settSupportPhone').value = s.support_phone || '';
+    document.getElementById('settSupportWa').value = s.support_whatsapp || '';
+    document.getElementById('settSupportHours').value = s.support_hours || '';
     document.getElementById('settTermsVer').textContent = 'Current version: v' + (s.terms_version||0);
     if (s.breakfast_time) document.getElementById('settBreakfastTime').value = s.breakfast_time;
     if (s.lunch_time) document.getElementById('settLunchTime').value = s.lunch_time;
@@ -2437,6 +2503,9 @@ async function saveSettings() {
     dinner_show: document.getElementById('settDinnerShow').value,
     veg_weekdays: [1,2,3,4,5,6].filter(d=>document.getElementById('vd'+d)?.checked).join(',') || '1,3,5',
     terms_and_conditions: document.getElementById('settTerms').value,
+    support_phone: document.getElementById('settSupportPhone').value,
+    support_whatsapp: document.getElementById('settSupportWa').value,
+    support_hours: document.getElementById('settSupportHours').value,
   };
   const d = await api(`${API}/admin/settings`, {method:'POST', body:JSON.stringify(body)});
   if (d.error) { showErr2('settErr', d.error); return; }
@@ -2666,7 +2735,7 @@ async function cascadeDeliveryBoy(kitchenSelectId, dbSelectId) {
   const kitchenId = document.getElementById(kitchenSelectId)?.value;
   const sel = document.getElementById(dbSelectId);
   if (!sel) return;
-  sel.innerHTML = '<option value="">Select Delivery Boy</option>';
+  sel.innerHTML = '<option value="">Select Delivery Executive</option>';
   if (!kitchenId) return;
   try {
     const dbs = await api(`${API}/admin/delivery-boys-by-kitchen?kitchen_id=${kitchenId}`);
@@ -2791,7 +2860,7 @@ function openEditCust(id) {
   // Populate DB
   const dbsel=document.getElementById('editCustDB');
   dbsel.innerHTML='<option value="">Not assigned</option>';
-  // Load delivery boys
+  // Load delivery executives
   api(`${API}/admin/delivery-boys`).then(dbs=>{
     (dbs||[]).filter(db=>!c.territory_id||db.territory_id==c.territory_id).forEach(db=>{const o=document.createElement('option');o.value=db.id;o.text=`${db.name} (${db.kitchen_name||'?'})`;if(db.id==c.delivery_boy_id)o.selected=true;dbsel.appendChild(o);});
   });
@@ -2872,18 +2941,19 @@ function openEditKit(id,name,addr,cap,terrId) {
   document.getElementById('editKitId').value=id;
   document.getElementById('editKitName').value=name;
   document.getElementById('editKitAddr').value=addr;
+  document.getElementById('editKitPhone').value=((kitchens||[]).find(k=>k.id==id)||{}).phone||'';
   document.getElementById('editKitCap').value=cap;
   openModal('editKitModal');
 }
 async function saveEditKit() {
   const id=document.getElementById('editKitId').value;
-  const body={territory_id:document.getElementById('editKitTerr').value||null,name:document.getElementById('editKitName').value,address:document.getElementById('editKitAddr').value,capacity:document.getElementById('editKitCap').value,status:document.getElementById('editKitStatus').value};
+  const body={territory_id:document.getElementById('editKitTerr').value||null,name:document.getElementById('editKitName').value,address:document.getElementById('editKitAddr').value,phone:document.getElementById('editKitPhone').value,capacity:document.getElementById('editKitCap').value,status:document.getElementById('editKitStatus').value};
   const d=await api(`${API}/admin/kitchens/${id}`,{method:'PUT',body:JSON.stringify(body)});
   if(d.error){showErr2('kitErr',d.error);return;}
   showOk('kitOk','✅ Kitchen updated!');closeModal('editKitModal');await loadKitchens();
 }
 
-// DELIVERY BOYS
+// DELIVERY EXECUTIVES
 function openEditDb(id) {
   api(`${API}/admin/delivery-boys`).then(data=>{
     const d=data.find(x=>x.id===id); if(!d)return;
@@ -2906,7 +2976,7 @@ async function saveEditDb() {
   const body={name:document.getElementById('editDbName').value,phone:document.getElementById('editDbPhone').value,vehicle_type:document.getElementById('editDbVehicle').value,territory_id:document.getElementById('editDbTerr').value||null,kitchen_id:document.getElementById('editDbKit').value||null,status:document.getElementById('editDbStatus').value};
   const d=await api(`${API}/admin/delivery-boys/${id}`,{method:'PUT',body:JSON.stringify(body)});
   if(d.error){showErr2('dbErr',d.error);return;}
-  showOk('dbOk','✅ Delivery boy updated!');closeModal('editDbModal');await loadDeliveryBoys();
+  showOk('dbOk','✅ Delivery executive updated!');closeModal('editDbModal');await loadDeliveryBoys();
 }
 // ==================== END EDIT FUNCTIONS ====================
 
@@ -2974,7 +3044,7 @@ function renderCustomerDetail() {
         ${c.email?row('Email',`<span style="font-size:11.5px">${c.email}</span>`):''}
         ${c.city?row('City',c.city):''}
         ${c.territory_name?row('Territory',c.territory_name):''}
-        ${c.delivery_boy_name?row('Delivery Boy','🏍️ '+c.delivery_boy_name):''}
+        ${c.delivery_boy_name?row('Delivery Executive','🏍️ '+c.delivery_boy_name):''}
         ${c.height?row('Height/Weight',`${c.height}cm / ${c.weight||'?'}kg`):''}
         ${c.health_conditions?row('Health',`<span style="font-size:11.5px">${c.health_conditions}</span>`):''}
         ${c.allergy_info?row('Allergies',`<span style="font-size:11.5px">${c.allergy_info}</span>`):''}
@@ -3168,7 +3238,7 @@ function openDetailEditModal() {
 
 </script>
 <div class="modal-bg" id="dbModal"><div class="modal-box wide">
-  <div class="modal-hd"><span class="modal-title">Add Delivery Boy</span><button class="modal-close" onclick="closeModal('dbModal')">&times;</button></div>
+  <div class="modal-hd"><span class="modal-title">Add Delivery Executive</span><button class="modal-close" onclick="closeModal('dbModal')">&times;</button></div>
   <div class="modal-body">
     <div class="frow">
       <div class="fg"><label class="fl">Name *</label><input type="text" class="fc" id="dbName" placeholder="Full name"></div>
@@ -3193,7 +3263,7 @@ function openDetailEditModal() {
     <div style="background:var(--gl);border-radius:8px;padding:12px 14px;margin-bottom:14px;">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;">
         <input type="checkbox" id="dbCreateLogin" style="accent-color:var(--g);width:16px;height:16px;" onchange="document.getElementById('dbPwdRow').style.display=this.checked?'block':'none'">
-        Create login account for this delivery boy
+        Create login account for this delivery executive
       </label>
     </div>
     <div id="dbPwdRow" style="display:none;">
@@ -3209,7 +3279,7 @@ function openDetailEditModal() {
       </div>
     </div>
     <input type="hidden" id="dbPhotoB64">
-    <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="addDeliveryBoy()">Create Delivery Boy</button>
+    <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="addDeliveryBoy()">Create Delivery Executive</button>
   </div>
 </div></div>
 
@@ -3363,7 +3433,7 @@ function openDetailEditModal() {
       </div>
     </div>
 
-    <div class="fg"><label class="fl">Assign Delivery Boy</label><select class="fc" id="editCustDB"><option value="">Not assigned</option></select></div>
+    <div class="fg"><label class="fl">Assign Delivery Executive</label><select class="fc" id="editCustDB"><option value="">Not assigned</option></select></div>
     <button class="btn btn-g" style="width:100%;justify-content:center;" onclick="saveEditCust()">Save Changes</button>
   </div>
 </div></div>
@@ -3433,8 +3503,57 @@ function openDetailEditModal() {
 </div></div>
 
 
+<div class="modal-bg" id="changeDishModal"><div class="modal-box">
+  <div class="modal-hd"><span class="modal-title">Change a day's dish</span><button class="modal-close" onclick="closeModal('changeDishModal')">&times;</button></div>
+  <div class="modal-body">
+    <div class="alert ae" id="cdErr"></div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Date *</label><input type="date" class="fc" id="cdDate" onchange="cdPreview()"></div>
+      <div class="fg"><label class="fl">Meal *</label><select class="fc" id="cdMeal" onchange="cdPreview()"><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="breakfast">Breakfast</option></select></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Territory (optional)</label><select class="fc" id="cdTerr" onchange="cdFillKitchens();cdPreview()"><option value="">All territories</option></select></div>
+      <div class="fg"><label class="fl">Kitchen (optional)</label><select class="fc" id="cdKit" onchange="cdPreview()"><option value="">All kitchens</option></select></div>
+    </div>
+    <div class="fg"><label class="fl">Dish to replace</label><select class="fc" id="cdFrom" onchange="cdPreview(true)"><option value="">All dishes</option></select></div>
+    <div class="fg"><label class="fl">New dish *</label><select class="fc" id="cdTo"><option value="">— Select dish —</option></select></div>
+    <div class="mc-checks" style="margin-bottom:12px;"><label><input type="checkbox" id="cdNotify" checked> Send an in-app notification to affected customers</label></div>
+    <div class="mc-preview" id="cdPrev">Pick a date and meal.</div>
+    <button class="btn btn-g" id="cdBtn" style="width:100%;justify-content:center;margin-top:12px;" onclick="runChangeDish()"><i class="fas fa-exchange-alt"></i> Change dish</button>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">Only pending deliveries change. Menus and other days are untouched, and re-sync will not undo this.</div>
+  </div>
+</div></div>
+
+<div class="modal-bg" id="thirdPartyModal"><div class="modal-box">
+  <div class="modal-hd"><span class="modal-title">Third-party delivery (Porter etc.)</span><button class="modal-close" onclick="closeModal('thirdPartyModal')">&times;</button></div>
+  <div class="modal-body">
+    <div class="alert ae" id="tpErr"></div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Date *</label><input type="date" class="fc" id="tpDate" onchange="tpPreview()"></div>
+      <div class="fg"><label class="fl">Meals</label><div class="mc-checks"><label><input type="checkbox" class="tpMeal" value="breakfast" onchange="tpPreview()"> Breakfast</label><label><input type="checkbox" class="tpMeal" value="lunch" checked onchange="tpPreview()"> Lunch</label><label><input type="checkbox" class="tpMeal" value="dinner" onchange="tpPreview()"> Dinner</label></div></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Territory (optional)</label><select class="fc" id="tpTerr" onchange="tpFillKitchens();tpPreview()"><option value="">All territories</option></select></div>
+      <div class="fg"><label class="fl">Kitchen (optional)</label><select class="fc" id="tpKit" onchange="tpPreview()"><option value="">All kitchens</option></select></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Partner name *</label><input type="text" class="fc" id="tpName" placeholder="Porter / Dunzo / Rapido"></div>
+      <div class="fg"><label class="fl">Partner phone</label><input type="text" class="fc" id="tpPhone" inputmode="numeric"></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Tracking link</label><input type="text" class="fc" id="tpTrack" placeholder="https://..."></div>
+      <div class="fg"><label class="fl">Total cost (₹, optional)</label><input type="number" class="fc" id="tpCost"></div>
+    </div>
+    <div class="mc-checks" style="margin-bottom:12px;"><label><input type="checkbox" id="tpNotify" checked> Tell customers who is delivering</label></div>
+    <div class="mc-preview" id="tpPrev">Pick a date.</div>
+    <button class="btn btn-g" id="tpBtn" style="width:100%;justify-content:center;margin-top:12px;" onclick="runThirdParty(false)"><i class="fas fa-motorcycle"></i> Assign third-party partner</button>
+    <button class="btn btn-o" style="width:100%;justify-content:center;margin-top:8px;" onclick="runThirdParty(true)">Remove third-party from these deliveries</button>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">Affected deliveries are taken off our executives' lists. The customer's app shows the partner's name, call button and tracking link. Mark them delivered from the Deliveries table.</div>
+  </div>
+</div></div>
+
 <div class="modal-bg" id="riderCustModal"><div class="modal-box wide" style="max-width:640px;">
-  <div class="modal-hd"><span class="modal-title" id="rcTitle">Delivery boy</span><button class="modal-close" onclick="closeModal('riderCustModal')">&times;</button></div>
+  <div class="modal-hd"><span class="modal-title" id="rcTitle">Delivery executive</span><button class="modal-close" onclick="closeModal('riderCustModal')">&times;</button></div>
   <div class="modal-body">
     <div class="mc-checks" style="margin-bottom:14px;"><button class="btn btn-sm btn-g" id="rcTabToday" onclick="rcTab('today')">Today</button><button class="btn btn-sm btn-o" id="rcTabAll" onclick="rcTab('all')">All assigned customers</button><input type="date" class="fc" id="rcDate" style="width:170px;min-height:36px;padding:6px 10px !important;" onchange="rcReload()"></div>
     <div id="rcBody"></div>
@@ -3449,6 +3568,7 @@ function openDetailEditModal() {
     <div class="fg"><label class="fl">Name *</label><input type="text" class="fc" id="editKitName"></div>
     <div class="fg"><label class="fl">Territory *</label><select class="fc" id="editKitTerr"></select></div>
     <div class="fg"><label class="fl">Address</label><input type="text" class="fc" id="editKitAddr"></div>
+    <div class="fg"><label class="fl">Kitchen phone (shown to customers as "Call kitchen")</label><input type="text" class="fc" id="editKitPhone" inputmode="numeric"></div>
     <div class="fg"><label class="fl">Capacity</label><input type="number" class="fc" id="editKitCap"></div>
     <div class="fg"><label class="fl">Status</label>
       <select class="fc" id="editKitStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select>
@@ -3457,9 +3577,9 @@ function openDetailEditModal() {
   </div>
 </div></div>
 
-<!-- EDIT DELIVERY BOY MODAL -->
+<!-- EDIT DELIVERY EXECUTIVE MODAL -->
 <div class="modal-bg" id="editDbModal"><div class="modal-box">
-  <div class="modal-hd"><span class="modal-title">Edit Delivery Boy</span><button class="modal-close" onclick="closeModal('editDbModal')">&times;</button></div>
+  <div class="modal-hd"><span class="modal-title">Edit Delivery Executive</span><button class="modal-close" onclick="closeModal('editDbModal')">&times;</button></div>
   <div class="modal-body">
     <input type="hidden" id="editDbId">
     <div class="frow">

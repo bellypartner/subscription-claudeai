@@ -299,7 +299,7 @@ async function loadKitchens() {
   }
 }
 async function markFoodReady(mealType, date) {
-  if (!confirm(`Mark all ${mealType} as ready for delivery boys?`)) return;
+  if (!confirm(`Mark all ${mealType} as ready for delivery executives?`)) return;
   const kId = kitchenId || '';
   const r = await fetch(`${API}/kitchen/mark-ready/${date}/${mealType}?kitchen_id=${kId}`, {
     method: 'PUT', headers: { 'Authorization': 'Bearer ' + token }
@@ -602,7 +602,7 @@ function renderBoard(data) {
         <div class="db-avatar" style="background:var(--red)">!</div>
         <div>
           <div class="db-name" style="color:var(--red)">Unassigned</div>
-          <div class="db-meta">Drag to a delivery boy</div>
+          <div class="db-meta">Drag to a delivery executive</div>
         </div>
         <span class="db-count">${unCount}</span>
       </div>
@@ -613,7 +613,7 @@ function renderBoard(data) {
     </div>
   </div>`;
 
-  // One column per delivery boy
+  // One column per delivery executive
   (data.delivery_boys||[]).forEach(db => {
     const photo = db.photo_base64 ? `<img src="${db.photo_base64}">` : db.name.charAt(0).toUpperCase();
     html += `<div class="db-column">
@@ -762,7 +762,7 @@ async function loadTrack() {
 
 function renderTrack(data) {
   const grid = document.getElementById("trackGrid");
-  if (!data.delivery_boys?.length) { grid.innerHTML = '<div class="empty"><i class="fas fa-route"></i><p>No delivery boys assigned</p></div>'; return; }
+  if (!data.delivery_boys?.length) { grid.innerHTML = '<div class="empty"><i class="fas fa-route"></i><p>No delivery executives assigned</p></div>'; return; }
 
   grid.innerHTML = data.delivery_boys.map(db => {
     const deliveries = db.deliveries || [];

@@ -207,7 +207,7 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
       <div id="skipDeadlineBanner" style="display:none;background:var(--al);border:1px solid var(--amber);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px;"></div>
       <div class="sec-lbl">Today &amp; Tomorrow</div>
       <div class="today-grid" id="todayCards"><div class="loading"><span class="spinner"></span></div></div>
-      <div class="sec-lbl">Your Delivery Boy Today</div>
+      <div class="sec-lbl">Your Delivery Executive Today</div>
       <div id="dbSection"><div class="loading"><span class="spinner"></span></div></div>
 
       <!-- SUPPORT CONTACTS -->
@@ -350,6 +350,16 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
         </div>
       </div>
       <button class="save-btn" onclick="saveProfile()">Save Profile</button>
+      <div class="pf-wrap" style="margin-top:16px;">
+        <h3>Change Password</h3>
+        <div class="pfi"><label class="pfl">Current password</label><input type="password" class="pfc" id="pwCur" autocomplete="current-password"></div>
+        <div class="pfrow">
+          <div class="pfi"><label class="pfl">New password (min 6)</label><input type="password" class="pfc" id="pwNew" autocomplete="new-password"></div>
+          <div class="pfi"><label class="pfl">Confirm new password</label><input type="password" class="pfc" id="pwNew2" autocomplete="new-password"></div>
+        </div>
+        <button class="save-btn" style="margin-top:6px;" onclick="changePassword()">Update Password</button>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">Forgot your current password? Contact support and we will reset it for you.</div>
+      </div>
     </div>
   </div>
 </div>
@@ -357,6 +367,17 @@ body{font-family:"DM Sans",sans-serif;background:var(--bg);color:var(--dk);font-
 <!-- ITEM DETAIL MODAL -->
 <div class="modal-bg" id="itemModal" onclick="if(event.target===this)this.classList.remove('show')">
   <div class="item-modal" id="itemContent"></div>
+</div>
+
+<!-- GENERIC DIALOG -->
+<div class="modal-bg" id="dlgModal" onclick="if(event.target===this)closeDlg()">
+  <div class="item-modal" style="padding:20px;">
+    <div id="dlgTitle" style="font-size:17px;font-weight:800;margin-bottom:10px;"></div>
+    <div id="dlgBody" style="font-size:13px;line-height:1.6;"></div>
+    <div id="dlgErr" style="display:none;color:var(--red);font-size:12.5px;font-weight:600;margin-top:8px;"></div>
+    <button class="save-btn" id="dlgOk" style="margin-top:14px;"></button>
+    <button class="close-btn" onclick="closeDlg()">Not now</button>
+  </div>
 </div>
 
 <!-- TOAST -->
@@ -715,23 +736,37 @@ function renderToday(meals){
 
 function renderDB(db){
   const s=document.getElementById("dbSection");
-  if(!db){s.innerHTML=`<div class="db-card"><div style="color:var(--muted);font-size:13px;"><i class="fas fa-user-slash" style="margin-right:8px;"></i>No delivery boy assigned today</div></div>`;return;}
-  const ph=db.photo_base64?`<img src="${db.photo_base64}">`:(db.name?.charAt(0)||"D");
-  const vi={bike:"&#128689;",cycle:"&#128690;",auto:"&#128666;",walk:"&#128694;"}[db.vehicle_type]||"&#128689;";
-  s.innerHTML=`<div class="db-card">
+  if(!db){s.innerHTML=`<div class="db-card"><div style="color:var(--muted);font-size:13px;"><i class="fas fa-user-slash" style="margin-right:8px;"></i>Your delivery executive will be assigned before delivery</div></div>`;return;}
+  const partner=!!db.partner_name;
+  const nm=partner?db.partner_name:(db.name||"\u2014");
+  const ph=db.photo_base64&&!partner?`<img src="${db.photo_base64}">`:(nm.charAt(0)||"D");
+  const vi=partner?"&#128230;":({bike:"&#128689;",cycle:"&#128690;",auto:"&#128666;",walk:"&#128694;"}[db.vehicle_type]||"&#128689;");
+  const phone=(partner?db.partner_phone:db.phone)||"";
+  const btn=(href,label,bg,fg)=>`<a href="${href}" style="display:inline-block;background:${bg};color:${fg};padding:9px 14px;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none;margin:4px 6px 0 0;">${label}</a>`;
+  let acts="";
+  if(phone)acts+=btn("tel:"+phone,"&#128222; Call "+(partner?"partner":"executive"),"var(--gl)","var(--gd)");
+  else if(db.kitchen_phone)acts+=btn("tel:"+db.kitchen_phone,"&#128222; Call kitchen","var(--gl)","var(--gd)");
+  if(partner&&db.partner_track_url)acts+=btn(db.partner_track_url,"&#128205; Track delivery","#dbeafe","#1d4ed8");
+  s.innerHTML=`<div class="db-card" style="flex-wrap:wrap;">
     <div class="db-av">${ph}</div>
-    <div><div class="db-name">${db.name||"—"}</div><div class="db-meta">${vi} Delivery Boy</div></div>
-    ${db.phone?`<div class="db-call"><a href="tel:${db.phone}"><i class="fas fa-phone"></i></a></div>`:""}
+    <div style="flex:1;min-width:120px;"><div class="db-name">${nm}</div><div class="db-meta">${vi} ${partner?"Delivery partner":"Delivery Executive"}</div></div>
+    <div style="width:100%;">${acts||'<span style="font-size:12px;color:var(--muted);">Contact number not available - use Customer Support below.</span>'}</div>
   </div>`;
 }
 
-function showItem(meal){
+async function showItem(meal){
+  if(meal.meal_item_id&&meal.image_base64===undefined&&meal.ingredients===undefined){
+    try{const x=await api(`${API}/customer/meal-item/${meal.meal_item_id}`);if(x&&!x.error)meal=Object.assign({},meal,x);}catch(e){}
+  }
+  return showItem2(meal);
+}
+function showItem2(meal){
   const img=meal.image_base64?`<img src="${meal.image_base64}" class="im-img" alt="">`:`<div class="im-ph">&#127869;</div>`;
   const alg=meal.allergy_info?meal.allergy_info.split(",").filter(Boolean).map(a=>`<span class="alg-tag">${a.trim()}</span>`).join(""):"";
   document.getElementById("itemContent").innerHTML=`
     ${img}
     <div class="im-body">
-      <div class="im-name">${meal.meal_item_name||"Menu Item"}</div>
+      <div class="im-name">${meal.meal_item_name||"Menu to be announced"}</div>
       ${meal.description?`<div class="im-desc">${meal.description}</div>`:""}
       ${meal.calories?`<div class="nutr-grid">
         ${meal.calories?`<div class="ng-box"><div class="ng-v">${meal.calories}</div><div class="ng-l">Calories</div></div>`:""}
@@ -761,22 +796,18 @@ async function loadHomeExtras() {
     const b = await api(`${API}/customer/support-contacts`);
     const el = document.getElementById('supportContacts');
     if (!el) return;
-    el.innerHTML = `
-      ${b.kitchen_name ? `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);">
-        <div style="width:36px;height:36px;background:#fef9c3;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;">🍳</div>
-        <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${b.kitchen_name}</div><div style="font-size:11px;color:var(--muted);">Kitchen</div></div>
-        ${b.kitchen_phone?`<a href="tel:${b.kitchen_phone}" style="background:var(--gl);color:var(--gd);padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">📞 Call</a>`:''}
-      </div>` : ''}
-      ${b.delivery_boy_name ? `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);">
-        <div style="width:36px;height:36px;background:#dbeafe;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;">🏍️</div>
-        <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${b.delivery_boy_name}</div><div style="font-size:11px;color:var(--muted);">Your Delivery Boy</div></div>
-        ${b.delivery_boy_phone?`<a href="tel:${b.delivery_boy_phone}" style="background:#dbeafe;color:#1d4ed8;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">📞 Call</a>`:''}
-      </div>` : '<div style="font-size:12px;color:var(--muted);padding:6px 0;">No delivery boy assigned yet</div>'}
-      <div style="display:flex;align-items:center;gap:10px;padding:8px 0;">
-        <div style="width:36px;height:36px;background:#f3e8ff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;">🎧</div>
-        <div style="flex:1;"><div style="font-weight:700;font-size:13px;">Customer Support</div><div style="font-size:11px;color:var(--muted);">We're here to help</div></div>
-        <a href="tel:${b.support_phone||'9000000001'}" style="background:#f3e8ff;color:#7c3aed;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">📞 Call</a>
-      </div>`;
+    const row=(bg,ic,title,sub,btns)=>`<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+        <div style="width:36px;height:36px;background:${bg};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;">${ic}</div>
+        <div style="flex:1;min-width:110px;"><div style="font-weight:700;font-size:13px;">${title}</div><div style="font-size:11px;color:var(--muted);">${sub}</div></div>${btns}</div>`;
+    const cb=(num,bg,fg,label)=>`<a href="tel:${num}" style="background:${bg};color:${fg};padding:8px 13px;border-radius:9px;font-size:12px;font-weight:700;text-decoration:none;">${label||'&#128222; Call'}</a>`;
+    const wa=(num)=>`<a href="https://wa.me/${String(num).replace(/\D/g,'').replace(/^(\d{10})$/,'91$1')}" style="background:#dcfce7;color:#166534;padding:8px 13px;border-radius:9px;font-size:12px;font-weight:700;text-decoration:none;margin-left:6px;">WhatsApp</a>`;
+    let h='';
+    if(b.kitchen_name) h+=row('#fef9c3','&#127859;',b.kitchen_name,'Your kitchen',b.kitchen_phone?cb(b.kitchen_phone,'var(--gl)','var(--gd)'):'<span style="font-size:11px;color:var(--muted);">No number added</span>');
+    if(b.delivery_boy_name) h+=row('#dbeafe','&#127949;&#65039;',b.delivery_boy_name,'Delivery today',b.delivery_boy_phone?cb(b.delivery_boy_phone,'#dbeafe','#1d4ed8'):'');
+    const sp=b.support_phone||'';
+    h+=row('#f3e8ff','&#127911;','Customer Support',b.support_hours||"We're here to help",
+      sp?cb(sp,'#f3e8ff','#7c3aed')+((b.support_whatsapp||sp)?wa(b.support_whatsapp||sp):''):'<span style="font-size:11.5px;color:var(--muted);">Support number coming soon</span>');
+    el.innerHTML=h;
   } catch(e) {
     const el = document.getElementById('supportContacts');
     if (el) el.innerHTML = '<div style="font-size:12px;color:var(--muted);">Contact info unavailable</div>';
@@ -928,10 +959,13 @@ function renderPlan(subs){
   }).join("");
 }
 
-async function skipMeal(id){
-  if(!confirm("Skip this delivery? Subscription extended 1 day. No refund."))return;
+function skipMeal(id){
+  document.getElementById("itemModal").classList.remove("show");
+  openDlg("Skip this delivery?","Your plan is extended by 1 day, so you do not lose the meal. Skips must be made before the cut-off time. No refund is given.","Skip delivery",()=>doSkip(id));
+}
+async function doSkip(id){
   const d=await api(`${API}/customer/skip-meal/${id}`,{method:"POST",body:JSON.stringify({reason:"Customer request"})});
-  if(d.error){toast("&#10060; "+d.error);return;}
+  if(d.error)return d.error;
   toast("&#9989; Skipped! Extended by 1 day.");
   document.getElementById("itemModal").classList.remove("show");
   loadHome();loadDeliveries();
@@ -946,19 +980,55 @@ async function skipToday(orderId){
   skipMeal(td.id);
 }
 
-async function pausePrompt(orderId){
-  const start=prompt("Pause from (YYYY-MM-DD):");if(!start)return;
-  const end=prompt("Pause until (YYYY-MM-DD):");if(!end)return;
-  const d=await api(`${API}/customer/pause-subscription/${orderId}`,{method:"POST",body:JSON.stringify({pause_start:start,pause_end:end})});
-  if(d.error){toast("&#10060; "+d.error);return;}
-  toast("&#9989; Paused. No refund for paused days.");loadPlan();
+function openDlg(title,body,okLabel,onOk){
+  document.getElementById("dlgTitle").textContent=title;
+  document.getElementById("dlgBody").innerHTML=body;
+  document.getElementById("dlgErr").style.display="none";
+  const ok=document.getElementById("dlgOk");ok.textContent=okLabel;ok.disabled=false;
+  ok.onclick=async()=>{ok.disabled=true;const e=await onOk();if(e){const er=document.getElementById("dlgErr");er.textContent=e;er.style.display="block";ok.disabled=false;}else closeDlg();};
+  document.getElementById("dlgModal").classList.add("show");
+}
+function closeDlg(){document.getElementById("dlgModal").classList.remove("show");}
+
+function pausePrompt(orderId){
+  const t=new Date(Date.now()+29.5*3600*1000).toISOString().slice(0,10);
+  openDlg("Pause subscription",`
+    <div class="pfi"><label class="pfl">Pause from</label><input type="date" class="pfc" id="pzStart" min="${t}" value="${t}" onchange="pzCalc()"></div>
+    <div class="pfi"><label class="pfl">Pause until (last paused day)</label><input type="date" class="pfc" id="pzEnd" min="${t}" onchange="pzCalc()"></div>
+    <div id="pzInfo" style="font-size:12.5px;color:var(--mid);margin:6px 0;">Choose both dates (1 to 30 days).</div>
+    <div style="font-size:12px;color:var(--muted);background:var(--bg);border-radius:10px;padding:10px;">&#8226; Paused meals are added to the end of your plan, so you do not lose them.<br>&#8226; Sundays are not counted.<br>&#8226; No refund is given for paused days.</div>`,
+    "Confirm Pause",async()=>{
+      const start=document.getElementById("pzStart").value,end=document.getElementById("pzEnd").value;
+      if(!start||!end)return "Please choose both dates";
+      if(end<start)return "End date cannot be before start date";
+      const d=await api(`${API}/customer/pause-subscription/${orderId}`,{method:"POST",body:JSON.stringify({pause_start:start,pause_end:end})});
+      if(d.error)return d.error;
+      toast("&#9989; Paused. Plan extended.");loadPlan();return null;});
+}
+function pzCalc(){
+  const s=document.getElementById("pzStart").value,e=document.getElementById("pzEnd").value,el=document.getElementById("pzInfo");
+  if(!s||!e)return;
+  const n=Math.round((new Date(e)-new Date(s))/86400000)+1;
+  el.textContent=e<s?"End date is before start date":(n>30?"Maximum pause is 30 days":`${n} day${n>1?"s":""} selected. Your plan will be extended after the pause.`);
 }
 
-async function cancelPrompt(orderId){
-  if(!confirm("Cancel subscription? No refund."))return;
-  const d=await api(`${API}/customer/cancel-subscription/${orderId}`,{method:"POST"});
+function cancelPrompt(orderId){
+  openDlg("Cancel subscription",`<div style="color:var(--mid);">If you cancel, your remaining meals stop immediately.<br><br><b>No refund</b> is given for cancelled or unused meals. If you only need a break, use <b>Pause</b> instead - you keep all your meals.</div>`,
+    "Yes, cancel my plan",async()=>{
+      const d=await api(`${API}/customer/cancel-subscription/${orderId}`,{method:"POST"});
+      if(d.error)return d.error;
+      toast("Subscription cancelled.");loadPlan();return null;});
+}
+
+async function changePassword(){
+  const cur=document.getElementById("pwCur").value,n1=document.getElementById("pwNew").value,n2=document.getElementById("pwNew2").value;
+  if(!cur||!n1){toast("&#10060; Fill current and new password");return;}
+  if(n1.length<6){toast("&#10060; New password must be at least 6 characters");return;}
+  if(n1!==n2){toast("&#10060; New passwords do not match");return;}
+  const d=await api(`${API}/customer/change-password`,{method:"POST",body:JSON.stringify({current_password:cur,new_password:n1})});
   if(d.error){toast("&#10060; "+d.error);return;}
-  toast("Cancelled.");loadPlan();
+  ["pwCur","pwNew","pwNew2"].forEach(i=>document.getElementById(i).value="");
+  toast("&#9989; Password updated");
 }
 </script>
 <script>
